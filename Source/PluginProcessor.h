@@ -40,6 +40,7 @@ public:
     // Para la GUI: espectro + afinador + niveles
     static constexpr int fftOrder = 11, fftSize = 1 << fftOrder;
     std::atomic<float> spectrum[fftSize / 2];
+    int skinIndex = 0; // 0 Grafito, 1 Claro, 2 Acero, 3 Burdeos
     std::atomic<float> tunerHz { 0.0f }, inLevel { 0.0f }, outLevel { 0.0f };
 
     struct Preset { const char* name; std::map<juce::String, float> values; };
@@ -55,7 +56,7 @@ private:
     bool irDirty = true;
     void rebuildIRs();
     // FIFO espectro
-    float fftFifo[fftSize] {}; int fftPos = 0;
+    float fftFifo[fftSize] {}; int fftPos = 0; int tunerCounter = 0;
     void pushSpectrum(float x);
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(JHHurtadoProcessor)
 };

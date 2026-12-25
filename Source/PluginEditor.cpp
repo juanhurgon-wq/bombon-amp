@@ -26,7 +26,7 @@ void JHLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int w, int h,
     g.strokePath(arc, PathStrokeType(3.0f));
     Path arcOn;
     arcOn.addCentredArc(centre.x, centre.y, radius, radius, 0, start, angle, true);
-    g.setColour(Colour(0xffff9f2e));
+    g.setColour(accent);
     g.strokePath(arcOn, PathStrokeType(3.0f));
     // cuerpo del knob
     auto knob = Rectangle<float>(centre.x - radius * 0.78f, centre.y - radius * 0.78f,
@@ -85,6 +85,15 @@ void SpectrumView::paint(Graphics& g)
     g.strokePath(path, PathStrokeType(1.6f));
 }
 
+JHHurtadoEditor::Skin JHHurtadoEditor::skin() const
+{
+    switch (proc.skinIndex) {
+        case 1: return { Colour(0xfff2efe9), Colour(0xffffffff), Colour(0xffe4ded2), Colour(0xff22201c), Colour(0xff6b655a), Colour(0xffc96a12) };
+        case 2: return { Colour(0xff161a20), Colour(0xff1e242e), Colour(0xff11151b), Colour(0xffe8edf2), Colour(0xff93a1b3), Colour(0xff5aa7d6) };
+        case 3: return { Colour(0xff201416), Colour(0xff2a1a1e), Colour(0xff170e10), Colour(0xfff3e7e4), Colour(0xffb08d8d), Colour(0xffd6544e) };
+        default: return { Colour(0xff1b1b1d), Colour(0xff242426), Colour(0xff121213), Colour(0xfff0ede8), Colour(0xffa49c90), Colour(0xffff9f2e) };
+    }
+}
 JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
     : AudioProcessorEditor(&p), proc(p), spectrum(p)
 {
@@ -117,6 +126,15 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
                 param->convertTo0to1((float)(channelBox.getSelectedId() - 1)));
     };
     addAndMakeVisible(channelBox);
+    skinBox.addItemList({"Grafito","Claro","Acero","Burdeos"}, 1);
+    skinBox.setSelectedId(proc.skinIndex + 1, dontSendNotification);
+    skinBox.onChange = [this] { proc.skinIndex = skinBox.getSelectedId() - 1;
+        lnf.accent = skin().accent; lnf.setColour(Label::textColourId, skin().text);
+        titleLabel.setColour(Label::textColourId, skin().accent);
+        setLookAndFeel(nullptr); setLookAndFeel(&lnf); repaint(); };
+    lnf.accent = skin().accent; lnf.setColour(Label::textColourId, skin().text);
+    titleLabel.setColour(Label::textColourId, skin().accent);
+    addAndMakeVisible(skinBox);
 
     addKnob(input, inputL, "Entrada", "input");
     addKnob(gate, gateL, "Puerta", "gate");
@@ -226,21 +244,24 @@ void JHHurtadoEditor::timerCallback()
 void JHHurtadoEditor::paint(Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    ColourGradient bg(Colour(0xff241f1a), 0, 0, Colour(0xff141110), 0, r.getHeight(), false);
-    g.setGradientFill(bg);
-    g.fillAll();
-    // franja superior tipo cabezal
-    g.setColour(Colour(0xff191512));
+    auto sk = skin();
+    g.setColour(sk.bg); g.fillAll();
+    g.setColour(sk.header);
     g.fillRect(0.0f, 0.0f, r.getWidth(), 64.0f);
-    g.setColour(Colour(0xffff9f2e));
+    g.setColour(sk.accent);
     g.fillRect(0.0f, 64.0f, r.getWidth(), 2.0f);
+    // logotipo JH en la esquina (vector, sin assets)
+    auto logo = Rectangle<float>(12.0f, 10.0f, 44.0f, 44.0f);
+    g.setColour(sk.accent); g.fillRoundedRectangle(logo, 8.0f);
+    g.setColour(sk.header); g.setFont(Font(FontOptions(20.0f, Font::bold)));
+    g.drawText("JH", logo, Justification::centred);
     // paneles de seccion
     auto panel = [&](Rectangle<float> b, const String& title) {
-        g.setColour(Colour(0xff201b17));
+        g.setColour(sk.panel);
         g.fillRoundedRectangle(b, 8.0f);
         g.setColour(Colour(0xff3a332c));
         g.drawRoundedRectangle(b, 8.0f, 1.0f);
-        g.setColour(Colour(0xff9a8f7d));
+        g.setColour(sk.muted);
         g.setFont(Font(FontOptions(12.0f, Font::bold)));
         g.drawText(title, b.withHeight(20).translated(10, 4),
                    Justification::centredLeft);
@@ -257,7 +278,8 @@ void JHHurtadoEditor::resized()
 {
     auto r = getLocalBounds();
     float w = (float) r.getWidth();
-    titleLabel.setBounds(16, 10, 300, 44);
+    titleLabel.setBounds(64, 10, 260, 44);
+    skinBox.setBounds((int)(w - 520), 16, 130, 32);
     presetBox.setBounds((int)(w - 380), 16, 180, 32);
     channelBox.setBounds((int)(w - 190), 16, 174, 32);
 

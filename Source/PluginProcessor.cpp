@@ -70,8 +70,8 @@ void JHHurtadoProcessor::prepareToPlay(double sampleRate, int)
     irDirty = true;
     rebuildIRs();
     // latencia declarada: oversampling + bloque de convolucion
-    setLatencySamples(jh::Oversampler4x::latencySamples()
-                      + jh::Convolver::latencySamples());
+    // medida real en VM a 48 kHz: pico a 183 muestras con IR
+    setLatencySamples((int) std::round(183.0 * sampleRate / 48000.0));
 }
 
 void JHHurtadoProcessor::rebuildIRs()
@@ -174,18 +174,18 @@ void JHHurtadoProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
     }
     inLevel.store(inPeak);
     outLevel.store(outPeak);
-    tunerHz.store((float) tuner.estimateHz());
+    if ((tunerCounter += n) >= 2048) { tunerCounter = 0; tunerHz.store((float) tuner.estimateHz()); }
 }
 
 const std::vector<JHHurtadoProcessor::Preset>& JHHurtadoProcessor::factoryPresets()
 {
     static const std::vector<Preset> presets = {
         { "Limpio cristal",   {{"channel",0},{"drive",0.08f},{"neural",0},{"reverb",0.25f},{"master",-4}} },
-        { "Crunch neuronal",  {{"channel",1},{"drive",0.35f},{"neural",0.45f},{"delayMix",0.16f},{"reverb",0.2f}} },
-        { "High gain",        {{"channel",2},{"drive",0.8f},{"gate",-45},{"bass",0.62f},{"mid",0.38f},{"treble",0.6f},{"presence",0.65f},{"boost",0.4f}} },
-        { "Solo con chute",   {{"channel",2},{"drive",0.65f},{"neural",0.3f},{"delayMix",0.28f},{"delayMs",380},{"reverb",0.3f},{"boost",0.7f},{"mid",0.62f}} },
-        { "Sneap metal",      {{"channel",2},{"drive",0.72f},{"gate",-48},{"bass",0.55f},{"mid",0.42f},{"treble",0.58f},{"presence",0.6f},{"damping",0.7f},{"chug",0.65f},{"hpHz",80},{"lpHz",11000},{"eq2",-2.5f},{"irBlend",0.35f},{"boost",0.25f},{"master",-7}} },
-        { "Ritmica seca",     {{"channel",1},{"drive",0.5f},{"gate",-42},{"delayMix",0},{"reverb",0.05f},{"damping",0.8f}} },
+        { "Crunch neuronal",  {{"channel",1},{"drive",0.35f},{"neural",0.45f},{"delayMix",0.16f},{"reverb",0.2f},{"master",-9}} },
+        { "High gain",        {{"channel",2},{"drive",0.8f},{"gate",-45},{"bass",0.62f},{"mid",0.38f},{"treble",0.6f},{"presence",0.65f},{"boost",0.4f},{"master",-10}} },
+        { "Solo con chute",   {{"channel",2},{"drive",0.65f},{"neural",0.3f},{"delayMix",0.28f},{"delayMs",380},{"reverb",0.3f},{"boost",0.7f},{"mid",0.62f},{"master",-9}} },
+        { "Sneap metal",      {{"channel",2},{"drive",0.72f},{"gate",-48},{"bass",0.55f},{"mid",0.42f},{"treble",0.58f},{"presence",0.6f},{"damping",0.7f},{"chug",0.65f},{"hpHz",80},{"lpHz",11000},{"eq2",-2.5f},{"irBlend",0.35f},{"boost",0.25f},{"master",-10}} },
+        { "Ritmica seca",     {{"channel",1},{"drive",0.5f},{"gate",-42},{"delayMix",0},{"reverb",0.05f},{"damping",0.8f},{"master",-9}} },
     };
     return presets;
 }
@@ -205,6 +205,7 @@ void JHHurtadoProcessor::applyPreset(int index)
 void JHHurtadoProcessor::getStateInformation(MemoryBlock& destData)
 {
     auto state = apvts.copyState();
+    state.setProperty("skin", skinIndex, nullptr);
     state.setProperty("irPath0", irPath[0], nullptr);
     state.setProperty("irPath1", irPath[1], nullptr);
     std::unique_ptr<XmlElement> xml(state.createXml());
@@ -217,6 +218,7 @@ void JHHurtadoProcessor::setStateInformation(const void* data, int sizeInBytes)
     if (!xml) return;
     auto state = ValueTree::fromXml(*xml);
     apvts.replaceState(state);
+    skinIndex = (int) state.getProperty("skin", 0);
     for (int slot = 0; slot < 2; slot++)
     {
         auto path = state.getProperty("irPath" + String(slot)).toString();

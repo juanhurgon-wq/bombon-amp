@@ -141,7 +141,7 @@ struct NeuralSlot {
             y+=Wo[i]*h[i];
         }
         y=std::tanh(y*1.4f);
-        return x*(1.0f-amount) + y*amount;
+        return x*(1.0f-amount) + y*0.62f*amount; // nivel compensado
     }
 };
 
@@ -266,7 +266,7 @@ struct Delay {
         int rp=(pos-d+(int)buf.size())%(int)buf.size();
         float wet=lp.process(buf[rp]);
         buf[pos]=x+wet*feedback; pos=(pos+1)%(int)buf.size();
-        return x*(1-mix)+wet*mix;
+        return x + wet*mix*0.8f; // seco fijo + eco sumado
     }
 };
 struct Reverb {
@@ -287,32 +287,50 @@ struct Reverb {
                   for(auto&a:aps) std::fill(a.b.begin(),a.b.end(),0.f); }
     inline float process(float x){
         if(mix<=0.001f) return x;
-        float y=0; for(auto&c:combs) y+=c.process(x,0.78f,0.25f);
-        y*=0.25f; y=aps[0].process(y); y=aps[1].process(y);
-        return x*(1-mix)+y*mix;
+        float y=0; for(auto&c:combs) y+=c.process(x*1.4f,0.86f,0.18f);
+        y*=0.70f; y=aps[0].process(y); y=aps[1].process(y);
+        return x + y*mix; // seco fijo + cola sumada, audible
     }
 };
 
-// ---------- Afinador (autocorrelacion) ----------
+// ---------- Afinador (YIN simplificado, sin subarmonicos) ----------
 struct Tuner {
     std::vector<float> buf; int pos=0; double sr=48000;
     void prepare(double s){sr=s; buf.assign(4096,0); pos=0;}
     void push(float x){ buf[pos]=x; pos=(pos+1)%(int)buf.size(); }
     double estimateHz() const {
         int N=(int)buf.size();
-        std::vector<float> x(N);
-        for(int i=0;i<N;i++) x[i]=buf[(pos+i)%N];
-        double energy=0; for(float v:x) energy+=v*v;
+        std::vector<float> x(N); double mean=0;
+        for(int i=0;i<N;i++){ x[i]=buf[(pos+i)%N]; mean+=x[i]; }
+        mean/=N; double energy=0;
+        for(float& v:x){ v-=(float)mean; energy+=(double)v*v; }
         if(energy/N<1e-6) return 0;
-        int minLag=(int)(sr/1200), maxLag=(int)(sr/60);
-        double best=0; int bestLag=0;
-        for(int lag=minLag;lag<=maxLag;lag++){
-            double c=0; for(int i=0;i<N-lag;i++) c+=(double)x[i]*x[i+lag];
-            c/=(N-lag);
-            if(c>best){best=c;bestLag=lag;}
+        int minLag=(int)(sr/500), maxLag=(int)(sr/60);
+        std::vector<double> cmnd(maxLag+2,1.0);
+        double running=0;
+        for(int lag=1;lag<=maxLag;lag++){
+            double d=0; int n=N-lag;
+            for(int i=0;i<n;i++){ double diff=(double)x[i]-x[i+lag]; d+=diff*diff; }
+            d/=n; running+=d;
+            cmnd[lag]= running>0 ? d*lag/running : 1.0;
         }
-        if(bestLag==0) return 0;
-        return sr/bestLag;
+        int bestLag=0;
+        for(int lag=minLag;lag<=maxLag;lag++){
+            if(cmnd[lag]<0.12){
+                while(lag+1<=maxLag && cmnd[lag+1]<cmnd[lag]) lag++;
+                bestLag=lag; break;
+            }
+        }
+        if(!bestLag){ double best=1e30;
+            for(int lag=minLag;lag<=maxLag;lag++) if(cmnd[lag]<best){best=cmnd[lag];bestLag=lag;}
+            if(best>0.35) return 0;
+        }
+        double shift=0;
+        if(bestLag>minLag && bestLag<maxLag){
+            double a=cmnd[bestLag-1], b=cmnd[bestLag], c=cmnd[bestLag+1];
+            double den=a-2*b+c; if(std::abs(den)>1e-12) shift=0.5*(a-c)/den;
+        }
+        return sr/(bestLag+shift);
     }
 };
 
@@ -424,7 +442,9 @@ struct AmpChannel {
         x=x*(1.0f-p.boost)+sat*p.boost;
         x*=1.0f+p.boost*0.6f;
         x*=dbToGain(p.masterDb);
-        return clampf(x,-1.0f,1.0f);
+        float ax=std::abs(x); // limitador suave, sin clamp duro
+        if(ax<=0.85f) return x;
+        return (x<0?-1.0f:1.0f)*(0.85f+0.14f*std::tanh((ax-0.85f)/0.14f));
     }
 };
 

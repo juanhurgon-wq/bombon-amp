@@ -7,6 +7,7 @@ class JHLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     JHLookAndFeel();
+    juce::Colour accent { 0xffff9f2e };
     void drawRotarySlider(juce::Graphics&, int x, int y, int w, int h,
                           float sliderPos, float startAngle, float endAngle,
                           juce::Slider&) override;
@@ -42,7 +43,9 @@ private:
                 presenceL, irBlendL, delayL, reverbL, boostL, masterL, chugL, hpL, lpL;
     std::vector<std::unique_ptr<Attachment>> attachments;
     juce::Slider eqSliders[7];
-    juce::ComboBox presetBox, channelBox;
+    juce::ComboBox presetBox, channelBox, skinBox;
+    struct Skin { juce::Colour bg, panel, header, text, muted, accent; };
+    Skin skin() const;
     juce::TextButton irBtn[2], irOnBtn;
     juce::Label irLabel[2], tunerLabel, titleLabel;
     SpectrumView spectrum;
