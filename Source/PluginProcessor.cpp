@@ -206,6 +206,7 @@ void JHHurtadoProcessor::getStateInformation(MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty("skin", skinIndex, nullptr);
+    state.setProperty("namPath", namPath, nullptr);
     state.setProperty("irPath0", irPath[0], nullptr);
     state.setProperty("irPath1", irPath[1], nullptr);
     std::unique_ptr<XmlElement> xml(state.createXml());
@@ -219,6 +220,7 @@ void JHHurtadoProcessor::setStateInformation(const void* data, int sizeInBytes)
     auto state = ValueTree::fromXml(*xml);
     apvts.replaceState(state);
     skinIndex = (int) state.getProperty("skin", 0);
+    namPath = state.getProperty("namPath").toString();
     for (int slot = 0; slot < 2; slot++)
     {
         auto path = state.getProperty("irPath" + String(slot)).toString();

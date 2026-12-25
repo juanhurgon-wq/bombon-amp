@@ -197,6 +197,19 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
     };
     addAndMakeVisible(irOnBtn);
 
+    toneBtn.setButtonText("Tone3000: buscar IR/capturas");
+    toneBtn.onClick = [] { URL("https://www.tone3000.com").launchInDefaultBrowser(); };
+    addAndMakeVisible(toneBtn);
+    namBtn.setButtonText("Captura .nam...");
+    namBtn.onClick = [this] {
+        chooser = std::make_unique<FileChooser>("Elige captura .nam de Tone3000",
+            File::getSpecialLocation(File::userHomeDirectory), "*.nam");
+        chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
+            [this](const FileChooser& fc) { auto f = fc.getResult();
+                if (f.existsAsFile()) { proc.namPath = f.getFullPathName();
+                    namBtn.setButtonText("NAM: " + f.getFileName()); } });
+    };
+    addAndMakeVisible(namBtn);
     tunerLabel.setFont(Font(FontOptions(16.0f, Font::bold)));
     tunerLabel.setJustificationType(Justification::centred);
     addAndMakeVisible(tunerLabel);
@@ -314,6 +327,8 @@ void JHHurtadoEditor::resized()
     irBlend.setBounds(24, 398, 90, 44);
     irBlendL.setBounds(118, 410, 90, 18);
     irOnBtn.setBounds(300, 406, 110, 30);
+    toneBtn.setBounds(24, 440, 220, 28);
+    namBtn.setBounds(252, 440, 190, 28);
 
     int fxX = (int)(w * 0.48f) + 12;
     int fxW = (int)(w * 0.50f) - 24;
@@ -322,4 +337,18 @@ void JHHurtadoEditor::resized()
              {&boost,&boostL},{&master,&masterL}}, fxX, 330, fxW);
 
     tunerLabel.setBounds(24, getHeight() - 92, getWidth() - 48, 40);
+}
+
+bool JHHurtadoEditor::isInterestedInFileDrag(const StringArray& files)
+{
+    for (auto& f : files) if (f.endsWithIgnoreCase(".wav") || f.endsWithIgnoreCase(".nam")) return true;
+    return false;
+}
+void JHHurtadoEditor::filesDropped(const StringArray& files, int, int)
+{
+    for (auto& fn : files) {
+        File f(fn);
+        if (fn.endsWithIgnoreCase(".wav")) { proc.loadIRFile(0, f); irLabel[0].setText(proc.irName[0], dontSendNotification); }
+        if (fn.endsWithIgnoreCase(".nam")) { proc.namPath = fn; namBtn.setButtonText("NAM: " + f.getFileName()); }
+    }
 }

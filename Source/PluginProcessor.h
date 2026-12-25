@@ -36,6 +36,7 @@ public:
     void loadIRFile(int slot, const juce::File& file);
     juce::String irName[2] { "Cabina de fabrica A", "Cabina de fabrica B" };
     juce::String irPath[2];
+    juce::String namPath; // captura Tone3000 elegida; motor .nam en siguiente paso
 
     // Para la GUI: espectro + afinador + niveles
     static constexpr int fftOrder = 11, fftSize = 1 << fftOrder;

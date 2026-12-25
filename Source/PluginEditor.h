@@ -23,13 +23,15 @@ private:
     JHHurtadoProcessor& proc;
 };
 
-class JHHurtadoEditor : public juce::AudioProcessorEditor, private juce::Timer
+class JHHurtadoEditor : public juce::AudioProcessorEditor, private juce::Timer, public juce::FileDragAndDropTarget
 {
 public:
     explicit JHHurtadoEditor(JHHurtadoProcessor&);
     ~JHHurtadoEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
+    bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    void filesDropped(const juce::StringArray& files, int, int) override;
 private:
     void timerCallback() override;
     void addKnob(juce::Slider& s, juce::Label& l, const juce::String& name,
@@ -46,7 +48,7 @@ private:
     juce::ComboBox presetBox, channelBox, skinBox;
     struct Skin { juce::Colour bg, panel, header, text, muted, accent; };
     Skin skin() const;
-    juce::TextButton irBtn[2], irOnBtn;
+    juce::TextButton irBtn[2], irOnBtn, toneBtn, namBtn;
     juce::Label irLabel[2], tunerLabel, titleLabel;
     SpectrumView spectrum;
     std::unique_ptr<juce::FileChooser> chooser;
