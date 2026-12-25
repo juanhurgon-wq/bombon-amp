@@ -1,0 +1,51 @@
+#pragma once
+#include <JuceHeader.h>
+#include "PluginProcessor.h"
+
+// Look propio: knobs metalicos sobre cabezal oscuro (sin assets de terceros)
+class JHLookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    JHLookAndFeel();
+    void drawRotarySlider(juce::Graphics&, int x, int y, int w, int h,
+                          float sliderPos, float startAngle, float endAngle,
+                          juce::Slider&) override;
+};
+
+class SpectrumView : public juce::Component, private juce::Timer
+{
+public:
+    explicit SpectrumView(JHHurtadoProcessor& p) : proc(p) { startTimerHz(30); }
+    void paint(juce::Graphics&) override;
+private:
+    void timerCallback() override { repaint(); }
+    JHHurtadoProcessor& proc;
+};
+
+class JHHurtadoEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit JHHurtadoEditor(JHHurtadoProcessor&);
+    ~JHHurtadoEditor() override;
+    void paint(juce::Graphics&) override;
+    void resized() override;
+private:
+    void timerCallback() override;
+    void addKnob(juce::Slider& s, juce::Label& l, const juce::String& name,
+                 const juce::String& paramId);
+    JHHurtadoProcessor& proc;
+    JHLookAndFeel lnf;
+    using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    juce::Slider input, gate, drive, neural, damping, bass, mid, treble,
+                 presence, irBlend, delayMix, reverb, boost, master, chug, hpHz, lpHz;
+    juce::Label inputL, gateL, driveL, neuralL, dampingL, bassL, midL, trebleL,
+                presenceL, irBlendL, delayL, reverbL, boostL, masterL, chugL, hpL, lpL;
+    std::vector<std::unique_ptr<Attachment>> attachments;
+    juce::Slider eqSliders[7];
+    juce::ComboBox presetBox, channelBox;
+    juce::TextButton irBtn[2], irOnBtn;
+    juce::Label irLabel[2], tunerLabel, titleLabel;
+    SpectrumView spectrum;
+    std::unique_ptr<juce::FileChooser> chooser;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(JHHurtadoEditor)
+};
