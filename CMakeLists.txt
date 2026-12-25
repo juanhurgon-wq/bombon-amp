@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
-project(JHHurtado VERSION 0.1.0)
+if(APPLE)
+    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
+endif()
+project(JHHurtado VERSION 0.2.0)
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,12 +20,29 @@ FetchContent_Declare(JUCE
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
 
+# CLAP (MIT, clap-juce-extensions): JUCE no trae CLAP de serie.
+option(JH_ENABLE_CLAP "Formato CLAP via clap-juce-extensions (MIT)" ON)
+if(JH_ENABLE_CLAP)
+    FetchContent_Declare(clap_juce_extensions
+        GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git
+        GIT_TAG main
+        GIT_SUBMODULES_RECURSE TRUE)
+    FetchContent_MakeAvailable(clap_juce_extensions)
+endif()
+
+# AU solo existe en macOS (Logic/GarageBand); VST3 y CLAP en Win/Mac/Linux.
+set(JH_FORMATS VST3 Standalone)
+if(APPLE)
+    list(APPEND JH_FORMATS AU)
+endif()
+
 juce_add_plugin(JHHurtado
     COMPANY_NAME "JH Hurtado"
     PLUGIN_MANUFACTURER_CODE JhHu
     PLUGIN_CODE JhHa
-    FORMATS VST3 Standalone
+    FORMATS ${JH_FORMATS}
     PRODUCT_NAME "JH Hurtado"
+    BUNDLE_ID com.jhhurtado.amp
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -27,7 +51,11 @@ juce_add_plugin(JHHurtado
     VST3_CATEGORIES Fx Distortion)
 
 juce_generate_juce_header(JHHurtado)
-
+if(JH_ENABLE_CLAP)
+    clap_juce_extensions_plugin(TARGET JHHurtado
+        CLAP_ID "com.jhhurtado.amp"
+        CLAP_FEATURES audio-effect distortion stereo)
+endif()
 target_sources(JHHurtado PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)

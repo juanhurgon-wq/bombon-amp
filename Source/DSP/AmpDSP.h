@@ -111,7 +111,7 @@ struct Gate {
         if(!open && env>th) open=true;
         if(open && env<th*0.5f) open=false; // histeresis -6 dB
         float target=open?1.0f:0.0f;
-        float coeff = target>gain? std::exp(-1.0f/(0.001f*2.0f*sr))
+        float coeff = target>gain? std::exp(-1.0f/(0.001f*0.5f*sr))
                                   : std::exp(-1.0f/(0.001f*releaseMs*sr));
         gain=coeff*gain+(1-coeff)*target;
         return x*gain;
@@ -217,7 +217,7 @@ struct Convolver {
 
 // IR de cabina sintetico de fabrica (propio): resonancias + caida
 inline std::vector<float> makeSyntheticCabIR(double sr, float brightness=0.5f){
-    int len=(int)(sr*0.12);
+    int len=(int)(sr*0.06); // cabina seca: cola corta, palm-mute definido
     std::vector<float> ir(len,0.0f);
     Biquad hp,lp,peak1,peak2;
     hp.highpass(sr,80,0.707); lp.lowpass(sr,3800+3200*brightness,0.707);
@@ -226,7 +226,7 @@ inline std::vector<float> makeSyntheticCabIR(double sr, float brightness=0.5f){
     for(int i=0;i<len;i++){
         seed=seed*1664525u+1013904223u;
         float noise=((seed>>9)&0x7FFFFF)/4194304.0f-1.0f;
-        float env=std::exp(-i/(sr*0.045));
+        float env=std::exp(-i/(sr*0.016));
         float v=noise*env;
         v=hp.process(v); v=peak1.process(v); v=peak2.process(v); v=lp.process(v);
         ir[i]=v;
@@ -373,6 +373,9 @@ struct Params {
     float delayMix=0, delayMs=320, reverbMix=0;
     float boost=0.0f, masterDb=-6;
     float chug=0.0f;              // compresion 120-300 Hz estilo Sneap
+    float palm=0.0f;              // palm-mute: apriete + ataque de pua definido
+    float pedal=0.0f;             // pedal tipo TS delante: recorta barro, empuja medios
+    int distType=0;               // 0 valvula, 1 diodo, 2 fuzz, 3 moderno
     float hpHz=75.0f, lpHz=12000.0f; // filtros musicales post-cabina
     int channel=1;        // 0 limpio, 1 crunch, 2 high-gain (voicings propios)
     float damping=0.5f;   // respuesta de etapa: resonancia graves/agudos
@@ -383,6 +386,8 @@ struct AmpChannel {
     Gate gate; Oversampler4x os; AdaaTanh shaper1, shaper2;
     NeuralSlot neural;
     Biquad preHp, bassF, midF, trebF, presF, eqF[7], postHp, postLp;
+    Biquad pedalMid, palmShelf, pickPeak, dcBlock;
+    float envFast=0, envSlow=0, palmEnv=0, palmGain=1, peakSlow=0;
     ChugComp chugComp;
     Convolver conv1, conv2;
     Delay delay; Reverb reverb;
@@ -394,7 +399,12 @@ struct AmpChannel {
     }
     void updateTone(const Params& p){
         // apriete pre-drive: mas drive, mas recorte de barro antes de saturar
-        preHp.highpass(sr, 65.0 + p.drive*55.0, 0.707);
+        // Palm-mute claro: fuera barro ANTES de saturar (si entra, la
+        // distorsion lo convierte en bola y el chug pierde definicion)
+        preHp.highpass(sr, std::min(150.0, 65.0 + p.drive*35.0 + p.palm*55.0 + p.pedal*25.0), 0.707); // cap: no comerse el fundamental
+        pedalMid.peaking(sr, 750, 0.9, p.pedal*7.0);      // empuje medios pedal
+        palmShelf.lowshelf(sr, 180, 0.9, -p.palm*3.0);    // menos bola grave
+        pickPeak.peaking(sr, 2800, 1.1, p.palm*2.5);      // ataque de pua
         postHp.highpass(sr, clampf(p.hpHz,20.0f,250.0f), 0.707);
         postLp.lowpass(sr, clampf(p.lpHz,3000.0f,18000.0f), 0.707);
         bassF.lowshelf(sr,120,0.9,(p.bass-0.5f)*24+(0.5f-p.damping)*6.0f);
@@ -405,20 +415,66 @@ struct AmpChannel {
         for(int i=0;i<7;i++) eqF[i].peaking(sr,f[i],1.1,p.eqDb[i]);
     }
     void reset(){ gate.reset(); os.reset(); shaper1.reset(); shaper2.reset();
-        neural.reset(); conv1.reset(); conv2.reset(); delay.reset(); reverb.reset(); chugComp.reset(); }
+        neural.reset(); conv1.reset(); conv2.reset(); delay.reset(); reverb.reset(); chugComp.reset();
+        pedalMid.reset(); palmShelf.reset(); pickPeak.reset(); dcBlock.reset();
+        preHp.reset();bassF.reset();midF.reset();trebF.reset();presF.reset();postHp.reset();postLp.reset();
+        for(auto&f:eqF)f.reset(); envFast=envSlow=palmEnv=peakSlow=0; palmGain=1; }
     inline float process(float x, const Params& p){
         x*=dbToGain(p.inputGainDb);
         gate.thresholdDb=p.gateDb;
+        gate.releaseMs=120.0f-p.palm*30.0f; // palm: puerta rapida, huecos limpios
         x=gate.process(x);
+        // detector de ataque: realza el transitorio de pua con Palm
+        float det=std::abs(x);
+        float aF=std::exp(-1.0f/(0.0015f*(float)sr)), aS=std::exp(-1.0f/(0.060f*(float)sr));
+        envFast=aF*envFast+(1-aF)*det; envSlow=aS*envSlow+(1-aS)*det;
+        float transient=clampf((envFast-envSlow)*4.0f,0.0f,1.0f);
+        x*=1.0f+p.palm*0.35f*transient;
+        // Expansor palm: detector sobre la senal LIMPIA (la distorsion
+        // comprime y su envolvente ya no distingue golpe de hueco),
+        // ganancia aplicada tras saturar: baja el sustain entre chugs
+        // y deja el ataque entero = palm-mute definido.
+        if(p.palm>0.001f){
+            float aA2=std::exp(-1.0f/(0.002f*(float)sr));
+            float aR2=std::exp(-1.0f/(0.030f*(float)sr));
+            palmEnv=det>palmEnv? aA2*palmEnv+(1-aA2)*det : aR2*palmEnv+(1-aR2)*det;
+            float aP=std::exp(-1.0f/(1.5f*(float)sr));
+            peakSlow=det>peakSlow? det : aP*peakSlow+(1-aP)*det;
+            float th=std::max(0.05f,0.42f*peakSlow); // adaptativo al nivel de guitarra
+            float target=palmEnv>=th?1.0f:std::max(1.0f-p.palm*0.9f,std::pow(palmEnv/th,p.palm*2.6f));
+            float c2=target>palmGain?aA2:aR2;
+            palmGain=c2*palmGain+(1-c2)*target;
+        } else palmGain=1.0f;
         x=preHp.process(x);
+        x=pedalMid.process(x); x=palmShelf.process(x);
+        x*=1.0f+p.pedal*0.8f; // pedal empuja la entrada del ampli
         float chGain = p.channel==0?0.25f:(p.channel==2?1.8f:1.0f);
         float drv=1.0f+p.drive*p.drive*60.0f*chGain;
         shaper1.drive=drv; shaper2.drive=1.0f+p.drive*6.0f;
         x=os.process(x,[&](float v){
-            v=shaper1.process(v);
-            v=shaper2.process(v*0.8f);
-            return v;
+            switch(p.distType){
+              case 1: // diodo: recorte duro asimetrico, agresivo y seco
+                v=shaper1.process(v*1.15f);
+                v=std::tanh(v*1.9f-0.12f)*0.92f+0.08f; // soft-clip asimetrico, sin alias de clamp
+                return v*1.05f;
+              case 2: // fuzz: casi cuadrado + octava por asimetria
+                v*=0.35f+p.drive*1.1f; // el fuzz responde al knob drive
+                v=v+0.28f*std::abs(v);
+                v=(v<0?-1.0f:1.0f)*(1.0f-std::exp(-std::abs(v)*2.6f));
+                return shaper2.process(v*0.9f)*1.15f;
+              case 3: // moderno: mas ganancia, apretado, palm-mute potente
+                v=shaper1.process(v*1.5f);
+                v=std::tanh(v*1.6f-0.06f)*0.96f+0.04f; // techo firme suave, ataque seco
+                v=shaper2.process(v*0.9f);
+                return v*1.05f;
+              default: // valvula: dos etapas tanh ADAA
+                v=shaper1.process(v);
+                v=shaper2.process(v*0.8f);
+                return v;
+            }
         });
+        dcBlock.highpass(sr,15,0.707); x=dcBlock.process(x); // fuera DC de diodo/fuzz
+        x=pickPeak.process(x);
         x*=0.55f/(1.0f+p.drive*0.9f);
         neural.amount=p.neural;
         x=neural.process(x);
@@ -433,6 +489,7 @@ struct AmpChannel {
         x=chugComp.process(x, p.chug);   // control de chugs 120-300 Hz
         x=postHp.process(x);            // fuera barro
         x=postLp.process(x);            // fuera fizz
+        x*=palmGain; // expansor palm tras cabina: la IR no rellena el hueco
         delay.mix=p.delayMix; delay.timeMs=p.delayMs;
         reverb.mix=p.reverbMix;
         x=delay.process(x); x=reverb.process(x);

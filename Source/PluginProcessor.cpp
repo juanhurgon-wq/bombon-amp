@@ -9,6 +9,12 @@ static AudioParameterFloat* pf(const String& id, const String& name,
     return new AudioParameterFloat(ParameterID(id, 1), name,
                                    NormalisableRange<float>(lo, hi), def);
 }
+static AudioParameterFloat* pfStep(const String& id, const String& name,
+                                   float lo, float hi, float def)
+{
+    return new AudioParameterFloat(ParameterID(id, 1), name,
+                                   NormalisableRange<float>(lo, hi, 1.0f), def);
+}
 
 AudioProcessorValueTreeState::ParameterLayout JHHurtadoProcessor::createLayout()
 {
@@ -17,7 +23,7 @@ AudioProcessorValueTreeState::ParameterLayout JHHurtadoProcessor::createLayout()
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("gate",     "Puerta dB",    -80, -20, -55)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("drive",    "Drive",        0, 1, 0.35f)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("neural",   "Neuronal",     0, 1, 0.0f)));
-    params.push_back(std::unique_ptr<RangedAudioParameter>(pf("channel",  "Canal",        0, 2, 1)));
+    params.push_back(std::unique_ptr<RangedAudioParameter>(pfStep("channel",  "Canal",        0, 2, 1)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("damping",  "Damping",      0, 1, 0.5f)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("bass",     "Graves",       0, 1, 0.5f)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("mid",      "Medios",       0, 1, 0.5f)));
@@ -28,7 +34,7 @@ AudioProcessorValueTreeState::ParameterLayout JHHurtadoProcessor::createLayout()
         params.push_back(std::unique_ptr<RangedAudioParameter>(
             pf("eq" + String(i), eqNames[i], -12, 12, 0)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("irBlend",  "Mezcla IR",    0, 1, 0.5f)));
-    params.push_back(std::unique_ptr<RangedAudioParameter>(pf("irOn",     "Cabina on",    0, 1, 1)));
+    params.push_back(std::unique_ptr<RangedAudioParameter>(pfStep("irOn",     "Cabina on",    0, 1, 1)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("delayMix", "Delay",        0, 0.8f, 0)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("delayMs",  "Delay ms",     40, 1200, 320)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("reverb",   "Reverb",       0, 0.8f, 0)));
@@ -37,6 +43,9 @@ AudioProcessorValueTreeState::ParameterLayout JHHurtadoProcessor::createLayout()
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("chug",     "Chug",         0, 1, 0)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("hpHz",     "Pasa-altos Hz",20, 250, 75)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("lpHz",     "Pasa-bajos Hz",3000, 18000, 12000)));
+    params.push_back(std::unique_ptr<RangedAudioParameter>(pf("palm",     "Palm mute",    0, 1, 0)));
+    params.push_back(std::unique_ptr<RangedAudioParameter>(pf("pedal",    "Pedal TS",     0, 1, 0)));
+    params.push_back(std::unique_ptr<RangedAudioParameter>(pfStep("distType", "Distorsion",   0, 3, 0)));
     return { params.begin(), params.end() };
 }
 
@@ -153,6 +162,8 @@ void JHHurtadoProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
     p.reverbMix = get("reverb"); p.boost = get("boost");
     p.masterDb = get("master");
     p.chug = get("chug"); p.hpHz = get("hpHz"); p.lpHz = get("lpHz");
+    p.palm = get("palm"); p.pedal = get("pedal");
+    p.distType = (int) std::round(get("distType"));
     ampL.updateTone(p);
     ampR.updateTone(p);
 
@@ -182,10 +193,12 @@ const std::vector<JHHurtadoProcessor::Preset>& JHHurtadoProcessor::factoryPreset
     static const std::vector<Preset> presets = {
         { "Limpio cristal",   {{"channel",0},{"drive",0.08f},{"neural",0},{"reverb",0.25f},{"master",-4}} },
         { "Crunch neuronal",  {{"channel",1},{"drive",0.35f},{"neural",0.45f},{"delayMix",0.16f},{"reverb",0.2f},{"master",-9}} },
-        { "High gain",        {{"channel",2},{"drive",0.8f},{"gate",-45},{"bass",0.62f},{"mid",0.38f},{"treble",0.6f},{"presence",0.65f},{"boost",0.4f},{"master",-10}} },
+        { "High gain",        {{"channel",2},{"drive",0.8f},{"gate",-45},{"bass",0.62f},{"mid",0.38f},{"treble",0.6f},{"presence",0.65f},{"boost",0.4f},{"palm",0.6f},{"pedal",0.5f},{"distType",1},{"master",-10}} },
         { "Solo con chute",   {{"channel",2},{"drive",0.65f},{"neural",0.3f},{"delayMix",0.28f},{"delayMs",380},{"reverb",0.3f},{"boost",0.7f},{"mid",0.62f},{"master",-9}} },
-        { "Sneap metal",      {{"channel",2},{"drive",0.72f},{"gate",-48},{"bass",0.55f},{"mid",0.42f},{"treble",0.58f},{"presence",0.6f},{"damping",0.7f},{"chug",0.65f},{"hpHz",80},{"lpHz",11000},{"eq2",-2.5f},{"irBlend",0.35f},{"boost",0.25f},{"master",-10}} },
-        { "Ritmica seca",     {{"channel",1},{"drive",0.5f},{"gate",-42},{"delayMix",0},{"reverb",0.05f},{"damping",0.8f},{"master",-9}} },
+        { "Sneap metal",      {{"channel",2},{"drive",0.72f},{"gate",-48},{"bass",0.55f},{"mid",0.42f},{"treble",0.58f},{"presence",0.6f},{"damping",0.7f},{"chug",0.65f},{"hpHz",80},{"lpHz",11000},{"eq2",-2.5f},{"irBlend",0.35f},{"boost",0.25f},{"palm",0.75f},{"pedal",0.6f},{"master",-10}} },
+        { "Palm mute potente",{{"channel",2},{"drive",0.68f},{"gate",-48},{"bass",0.5f},{"mid",0.48f},{"treble",0.6f},{"presence",0.68f},{"damping",0.75f},{"chug",0.8f},{"hpHz",85},{"lpHz",11500},{"palm",0.9f},{"pedal",0.75f},{"distType",3},{"boost",0.2f},{"master",-10}} },
+        { "Fuzz",             {{"channel",1},{"drive",0.55f},{"gate",-50},{"bass",0.6f},{"mid",0.45f},{"treble",0.5f},{"distType",2},{"master",-11}} },
+        { "Ritmica seca",     {{"channel",1},{"drive",0.5f},{"gate",-42},{"delayMix",0},{"reverb",0.05f},{"damping",0.8f},{"palm",0.85f},{"pedal",0.7f},{"distType",3},{"chug",0.6f},{"master",-9}} },
     };
     return presets;
 }

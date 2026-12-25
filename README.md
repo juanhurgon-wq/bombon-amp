@@ -44,3 +44,12 @@ JUCE se descarga automáticamente vía FetchContent al configurar.
 ## Licencia
 
 AGPLv3. Sin marcas ni assets de terceros: todo el DSP y la ventana son código propio.
+
+## Palm mute y distorsiones (v0.2)
+Knob **Palm mute**: apriete pre-drive con cap, expansor con detector en limpio
+aplicado tras la cabina y realce de púa: definición ataque/hueco medida
+-1.0 dB -> +2.6 dB en riff palm-mute 140 bpm, ataque más fuerte.
+Knob **Pedal TS** delante y 4 distorsiones: Válvula, Diodo, Fuzz, Moderno.
+Preset "Palm mute potente".
+Formatos: VST3 y CLAP (Win/Mac/Linux), AU (solo macOS), Standalone.
+Instalación CLAP Windows: `C:\Program Files\Common Files\CLAP\`.

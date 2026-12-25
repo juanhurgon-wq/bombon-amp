@@ -114,7 +114,7 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
     presetBox.setSelectedId(1, dontSendNotification);
     presetBox.onChange = [this] {
         int sel = presetBox.getSelectedId();
-        if (sel >= 2) proc.applyPreset(sel - 2);
+        if (sel >= 2) { proc.applyPreset(sel - 2); presetBox.setSelectedId(1, dontSendNotification); }
     };
     addAndMakeVisible(presetBox);
 
@@ -135,6 +135,14 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
     lnf.accent = skin().accent; lnf.setColour(Label::textColourId, skin().text);
     titleLabel.setColour(Label::textColourId, skin().accent);
     addAndMakeVisible(skinBox);
+    distBox.addItemList({"Dist: Valvula","Dist: Diodo","Dist: Fuzz","Dist: Moderno"}, 1);
+    distBox.setSelectedId(1, dontSendNotification);
+    distBox.onChange = [this] {
+        if (auto* param = proc.apvts.getParameter("distType"))
+            param->setValueNotifyingHost(
+                param->convertTo0to1((float)(distBox.getSelectedId() - 1)));
+    };
+    addAndMakeVisible(distBox);
 
     addKnob(input, inputL, "Entrada", "input");
     addKnob(gate, gateL, "Puerta", "gate");
@@ -153,6 +161,8 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
     addKnob(chug, chugL, "Chug", "chug");
     addKnob(hpHz, hpL, "Pasa-altos", "hpHz");
     addKnob(lpHz, lpL, "Pasa-bajos", "lpHz");
+    addKnob(palm, palmL, "Palm mute", "palm");
+    addKnob(pedal, pedalL, "Pedal TS", "pedal");
 
     for (int i = 0; i < 7; i++)
     {
@@ -257,6 +267,23 @@ void JHHurtadoEditor::addKnob(Slider& s, Label& l, const String& name,
 
 void JHHurtadoEditor::timerCallback()
 {
+    if (auto* par = proc.apvts.getRawParameterValue("distType"))
+    {
+        int sel = (int) std::round(par->load()) + 1;
+        if (distBox.getSelectedId() != sel) distBox.setSelectedId(sel, dontSendNotification);
+    }
+    if (auto* par = proc.apvts.getRawParameterValue("irOn"))
+    {
+        bool on = par->load() > 0.5f;
+        if (irOnBtn.getToggleState() != on)
+        { irOnBtn.setToggleState(on, dontSendNotification);
+          irOnBtn.setButtonText(on ? "Cabina: ON" : "Cabina: OFF"); }
+    }
+    if (auto* par = proc.apvts.getRawParameterValue("channel"))
+    {
+        int sel = (int) std::round(par->load()) + 1;
+        if (channelBox.getSelectedId() != sel) channelBox.setSelectedId(sel, dontSendNotification);
+    }
     float hz = proc.tunerHz.load();
     if (hz > 50 && hz < 1200)
     {
@@ -315,6 +342,7 @@ void JHHurtadoEditor::resized()
     auto r = getLocalBounds();
     float w = (float) r.getWidth();
     titleLabel.setBounds(64, 10, 260, 44);
+    distBox.setBounds(336, 16, juce::jmax(110, (int)(w - 520) - 346), 32);
     skinBox.setBounds((int)(w - 520), 16, 130, 32);
     presetBox.setBounds((int)(w - 380), 16, 180, 32);
     channelBox.setBounds((int)(w - 190), 16, 174, 32);
@@ -326,16 +354,16 @@ void JHHurtadoEditor::resized()
         int i = 0;
         for (auto& it : items)
         {
-            it.first->setBounds(x + i * kw, y, kw, 86);
-            it.second->setBounds(x + i * kw, y + 84, kw, 18);
+            it.first->setBounds(x + i * kw, y, kw, 70);
+            it.second->setBounds(x + i * kw, y + 68, kw, 16);
             i++;
         }
     };
     int ampW = (int)(w * 0.46f) - 24;
-    knobRow({{&input,&inputL},{&gate,&gateL},{&drive,&driveL},
-             {&neural,&neuralL},{&damping,&dampingL}}, 24, 104, ampW);
+    knobRow({{&input,&inputL},{&gate,&gateL},{&pedal,&pedalL},
+             {&drive,&driveL},{&palm,&palmL},{&neural,&neuralL}}, 24, 100, ampW);
     knobRow({{&bass,&bassL},{&mid,&midL},{&treble,&trebleL},
-             {&presence,&presenceL},{&chug,&chugL}}, 24, 176, ampW);
+             {&presence,&presenceL},{&chug,&chugL},{&damping,&dampingL}}, 24, 186, ampW);
 
     int eqX = (int)(w * 0.48f) + 12;
     int eqW = (int)(w * 0.50f) - 24;
