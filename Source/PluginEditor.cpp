@@ -210,6 +210,29 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
                     namBtn.setButtonText("NAM: " + f.getFileName()); } });
     };
     addAndMakeVisible(namBtn);
+    aiBtn.setButtonText("Analizador: ajustar sonido");
+    aiBtn.onClick = [this] {
+        // Analiza el espectro real de salida y ajusta HP/LP/Chug/EQ graves
+        auto band = [&](double lo, double hi) {
+            double sum = 0; int n = 0;
+            for (int i = 2; i < JHHurtadoProcessor::fftSize / 2; i++) {
+                double f = i * 48000.0 / JHHurtadoProcessor::fftSize;
+                if (f >= lo && f < hi) { sum += proc.spectrum[i].load(); n++; }
+            }
+            return n ? sum / n : -100.0;
+        };
+        double low = band(60, 250), mid = band(250, 2000), high = band(4000, 12000);
+        auto setP = [&](const char* id, float v) {
+            if (auto* par = proc.apvts.getParameter(id))
+                par->setValueNotifyingHost(par->convertTo0to1(v));
+        };
+        if (low > mid + 6) { setP("chug", 0.7f); setP("hpHz", 90.0f); setP("eq1", -3.0f); }
+        else if (low > mid) { setP("chug", 0.45f); setP("hpHz", 80.0f); }
+        if (high > mid + 4) setP("lpHz", 9000.0f);
+        else if (high < mid - 18) setP("lpHz", 14000.0f);
+        aiBtn.setButtonText("Analizador: ajustado");
+    };
+    addAndMakeVisible(aiBtn);
     tunerLabel.setFont(Font(FontOptions(16.0f, Font::bold)));
     tunerLabel.setJustificationType(Justification::centred);
     addAndMakeVisible(tunerLabel);
@@ -329,6 +352,7 @@ void JHHurtadoEditor::resized()
     irOnBtn.setBounds(300, 406, 110, 30);
     toneBtn.setBounds(24, 440, 220, 28);
     namBtn.setBounds(252, 440, 190, 28);
+    aiBtn.setBounds((int)(w * 0.48f) + 12, 440, 240, 28);
 
     int fxX = (int)(w * 0.48f) + 12;
     int fxW = (int)(w * 0.50f) - 24;

@@ -48,7 +48,7 @@ private:
     juce::ComboBox presetBox, channelBox, skinBox;
     struct Skin { juce::Colour bg, panel, header, text, muted, accent; };
     Skin skin() const;
-    juce::TextButton irBtn[2], irOnBtn, toneBtn, namBtn;
+    juce::TextButton irBtn[2], irOnBtn, toneBtn, namBtn, aiBtn;
     juce::Label irLabel[2], tunerLabel, titleLabel;
     SpectrumView spectrum;
     std::unique_ptr<juce::FileChooser> chooser;
