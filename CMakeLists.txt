@@ -26,6 +26,8 @@ juce_add_plugin(JHHurtado
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Fx Distortion)
 
+juce_generate_juce_header(JHHurtado)
+
 target_sources(JHHurtado PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
