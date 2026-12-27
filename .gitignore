@@ -1,5 +1,7 @@
 build/
+build-linux/
 dist/
 *.zip
 *.user
 .vs/
+assets/factory/ir/*.wav

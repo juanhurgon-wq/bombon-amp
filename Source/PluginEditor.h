@@ -41,13 +41,13 @@ private:
     using Attachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     juce::Slider input, gate, drive, neural, damping, bass, mid, treble,
                  presence, irBlend, delayMix, reverb, boost, master, chug, hpHz, lpHz,
-                 palm, pedal;
+                 palm, pedal, gateHold, gateRelease, noiseRed, blend, namIn, namOut, denoise;
     juce::Label inputL, gateL, driveL, neuralL, dampingL, bassL, midL, trebleL,
                 presenceL, irBlendL, delayL, reverbL, boostL, masterL, chugL, hpL, lpL,
-                palmL, pedalL;
+                palmL, pedalL, gateHoldL, gateReleaseL, noiseRedL, blendL, namInL, namOutL, denoiseL;
     std::vector<std::unique_ptr<Attachment>> attachments;
     juce::Slider eqSliders[7];
-    juce::ComboBox presetBox, channelBox, skinBox, distBox;
+    juce::ComboBox presetBox, channelBox, skinBox, distBox, guitarsBox, ampBox, cabBox;
     struct Skin { juce::Colour bg, panel, header, text, muted, accent; };
     Skin skin() const;
     juce::TextButton irBtn[2], irOnBtn, toneBtn, namBtn, aiBtn;

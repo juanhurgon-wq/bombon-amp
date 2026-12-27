@@ -2,6 +2,10 @@
 #include <JuceHeader.h>
 #include "DSP/AmpDSP.h"
 #include <atomic>
+#include <memory>
+#ifdef JH_ENABLE_NAM
+#include <NeuralAudio/NeuralModel.h>
+#endif
 
 class JHHurtadoProcessor : public juce::AudioProcessor
 {
@@ -36,7 +40,20 @@ public:
     void loadIRFile(int slot, const juce::File& file);
     juce::String irName[2] { "Cabina de fabrica A", "Cabina de fabrica B" };
     juce::String irPath[2];
-    juce::String namPath; // captura Tone3000 elegida; motor .nam en siguiente paso
+    // Captura .nam real (NeuralAudio MIT): una instancia por voz para que
+    // el quad sean 4 cadenas independientes tambien con captura.
+    bool loadNamFile(const juce::File& file);
+    bool loadNamData(const void* data, int size, const juce::String& name);
+    bool loadFactoryNam(int index);   // capturas reales de fabrica (GPL-3.0)
+    void loadFactoryIRs();            // cabinets reales de fabrica (CC0)
+    static const char* factoryNamName(int index);
+    static constexpr int numFactoryNam = 7;
+    juce::String namPath;
+    juce::String namName { "Sin captura" };
+    int factoryNamIndex = 0;
+    bool namEnvOverride = false; // JH_NAM_PATH (pruebas headless) manda sobre el estado
+    std::atomic<float> namInCalDb { 0.0f }, namOutCalDb { 0.0f };
+    std::atomic<bool> namLoaded { false };
 
     // Para la GUI: espectro + afinador + niveles
     static constexpr int fftOrder = 11, fftSize = 1 << fftOrder;
@@ -49,13 +66,39 @@ public:
     void applyPreset(int index);
 
 private:
-    jh::AmpChannel ampL, ampR;
+    // Cadenas paralelas COMPLETAS por voz (quad Sneap): cada guitarra su
+    // gate (detector comun), drive, tono, IR A/B alineada y anti-fizz.
+    // Delay/reverb compartidos al final en estereo: no embarran ni
+    // multiplican el ruido por voz.
+    jh::AmpChannel voices[4];
+    jh::Delay fxDelayL, fxDelayR;
+    jh::Reverb fxReverbL, fxReverbR;
+    jh::Params lastVoiceParams[4]; bool voiceParamsInit = false;
+    // Blend limpio en paralelo, retardado la latencia del ampli para que
+    // sume EN FASE con la distorsion (sin peine).
+    std::vector<float> blendBuf; int blendPos = 0, blendDelay = 247;
+    jh::Biquad blendHp, blendLp;
+    // Reductor multibanda del ruido de la DI, antes de las voces y del
+    // blend (el blend antes metia DI cruda con hiss sin pasar por gate).
+    jh::Denoiser denoiseL, denoiseR;
     jh::Tuner tuner;
     double currentSampleRate = 48000.0;
-    std::vector<float> irData[2];
+    int currentBlockSize = 512;
+    std::vector<float> irData[2];       // IR externa cargada (si la hay)
+    std::vector<float> irSynthetic[2];  // cabinets internos A/B de fabrica
     juce::CriticalSection irLock;
     bool irDirty = true;
-    void rebuildIRs();
+    int lastCabMode = -1;
+    void rebuildIRs(int cabMode);
+#ifdef JH_ENABLE_NAM
+    std::unique_ptr<NeuralAudio::NeuralModel> namModels[4];
+#endif
+    juce::CriticalSection namLock;
+    // Buffers por voz para procesar la captura por bloque (no muestra a muestra)
+    std::vector<float> voiceIn[4], voiceAmp[4], keyBuf, monoBuf, inLBuf, inRBuf;
+    float fadeGain = 1.0f, fadeTarget = 1.0f; // rampa anti-click al cambiar ampli/captura
+    int lastAmpMode = 0;
+    void requestFadeDip();
     // FIFO espectro
     float fftFifo[fftSize] {}; int fftPos = 0; int tunerCounter = 0;
     void pushSpectrum(float x);

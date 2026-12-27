@@ -60,31 +60,73 @@ target_sources(JHHurtado PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
 
+# Amplificadores/cabinets reales de fabrica (capturas .nam GPL-3.0 e IR CC0;
+# creditos y licencias en assets/factory/CREDITOS-LICENCIAS.txt)
+# Los IR .wav viajan en el repo como .wav.b64 (texto) y se reconstruyen aqui,
+# para que el repositorio no necesite binarios.
+set(JH_IR_WAVS "")
+foreach(ir cabina-4x12-v30 cabina-4x12-v30-b cabina-4x12-greenback cabina-4x12-greenback-b)
+    set(b64 "${CMAKE_CURRENT_SOURCE_DIR}/assets/factory/ir/${ir}.wav.b64")
+    set(wav "${CMAKE_CURRENT_BINARY_DIR}/factory-ir/${ir}.wav")
+    if(EXISTS "${b64}")
+        find_package(Python3 COMPONENTS Interpreter REQUIRED)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/factory-ir")
+        execute_process(
+            COMMAND "${Python3_EXECUTABLE}" -c
+                "import base64,sys; open(sys.argv[2],'wb').write(base64.b64decode(open(sys.argv[1]).read()))"
+                "${b64}" "${wav}"
+            RESULT_VARIABLE JH_B64_RC)
+        if(NOT JH_B64_RC EQUAL 0)
+            message(FATAL_ERROR "No se pudo decodificar ${b64}")
+        endif()
+    else()
+        set(wav "${CMAKE_CURRENT_SOURCE_DIR}/assets/factory/ir/${ir}.wav")
+    endif()
+    list(APPEND JH_IR_WAVS "${wav}")
+endforeach()
+juce_add_binary_data(JHHurtadoAssets SOURCES
+    assets/factory/nam/highgain-bloque.nam
+    assets/factory/nam/highgain-rojo.nam
+    assets/factory/nam/crunch-britanico.nam
+    assets/factory/nam/crunch-moderno.nam
+    assets/factory/nam/crunch-plexi.nam
+    assets/factory/nam/limpio-brillante.nam
+    assets/factory/nam/limpio-chime.nam
+    ${JH_IR_WAVS})
+target_link_libraries(JHHurtado PRIVATE JHHurtadoAssets)
+
 target_compile_definitions(JHHurtado PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0)
 
+option(JH_LTO "Link-time optimisation (release)" ON)
 target_link_libraries(JHHurtado PRIVATE
     juce::juce_audio_utils
     juce::juce_dsp
     PUBLIC
     juce::juce_recommended_config_flags
-    juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
+if(JH_LTO)
+    target_link_libraries(JHHurtado PUBLIC juce::juce_recommended_lto_flags)
+endif()
 
-# --- Motor .nam (preparado, desactivado por defecto) ---
+# --- Motor .nam: capturas reales de amplificador ---
 # NeuralAudio (MIT, https://github.com/mikeoliphant/NeuralAudio) carga capturas
-# .nam WaveNet/LSTM A1/A2. Activar con -DJH_ENABLE_NAM=ON cuando se
-# implemente el cargador en la ranura neuronal (ver MEJORAS.md). No se
-# empaquetan capturas de terceros: cada .nam tiene su propia licencia.
-option(JH_ENABLE_NAM "Motor de capturas .nam con NeuralAudio (MIT)" OFF)
+# .nam WaveNet/LSTM A1/A2. Fijado a un commit concreto para compilaciones
+# reproducibles. No se empaquetan capturas de terceros sin licencia clara:
+# cada .nam tiene su propia licencia (ver capturas-ir/LICENCIAS.md).
+option(JH_ENABLE_NAM "Motor de capturas .nam con NeuralAudio (MIT)" ON)
 if(JH_ENABLE_NAM)
+    set(BUILD_CAPI OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(NeuralAudio
         GIT_REPOSITORY https://github.com/mikeoliphant/NeuralAudio.git
-        GIT_TAG main
-        GIT_SHALLOW TRUE)
+        GIT_TAG e289324cee15365ce3480911b2bb225a51b6d6d7
+        GIT_SUBMODULES_RECURSE TRUE)
     FetchContent_MakeAvailable(NeuralAudio)
     target_link_libraries(JHHurtado PRIVATE NeuralAudio)
     target_compile_definitions(JHHurtado PRIVATE JH_ENABLE_NAM=1)
+    # NeuralAudio exige C++20; el resto del plugin sigue en C++17.
+    set_source_files_properties(Source/PluginProcessor.cpp
+        PROPERTIES COMPILE_FEATURES cxx_std_20)
 endif()

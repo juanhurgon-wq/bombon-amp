@@ -1,0 +1,29 @@
+JH Hurtado — amplificadores y cabinets reales de fabrica: creditos y licencias
+
+CAPTURAS DE AMPLIFICADOR (.nam) — GNU GPL v3
+Comunidad Neural Amp Modeler, recopiladas en
+github.com/pelennor2170/NAM_models revision 944ca6718581c60cc5365586d2f378d740e181f3.
+Texto completo de la licencia en capturas-ir/licencias/NAM_models-COPYING-GPLv3.txt
+del proyecto y en https://www.gnu.org/licenses/gpl-3.0.txt
+Los archivos se han renombrado para la interfaz (unico cambio; pesos intactos):
+  highgain-bloque.nam    = "Helga B 5150 BlockLetter - NoBoost.nam" (Helga B)
+  highgain-rojo.nam      = "Helga B 6505+ Red ch - NoBoost.nam" (Helga B)
+  crunch-britanico.nam   = "Tim R JCM2000 Crunch.nam" (Tim R)
+  crunch-moderno.nam     = "Phillipe P JVM-CR-OR-NoDrive-ESR0,017.nam" (Phillipe P)
+  crunch-plexi.nam       = "Sascha S DirtyShirleyMini_crunch_G6.nam" (Sascha S)
+  limpio-brillante.nam   = "Tim R Fender TwinVerb Norm Bright.nam" (Tim R)
+  limpio-chime.nam       = "Phillipe P VOXAC15-TopBoost.nam" (Phillipe P)
+
+RESPUESTAS AL IMPULSO DE CABINA — CC0 1.0 (dominio publico)
+Bastian Karschewski / Jester Dyne Productions, Brutal Pack 1.0 y Emerald Pack 1.0
+(https://www.jester-dyne-productions.com). Texto CC0 en
+capturas-ir/licencias/CC0-1.0-legalcode.txt del proyecto.
+  cabina-4x12-v30.wav        = "1_Cookie_Monster.wav" recortado a 250 ms con fade
+  cabina-4x12-v30-b.wav      = "12_World_Collider.wav" recortado a 250 ms con fade
+  cabina-4x12-greenback.wav  = "1_Nacho_Guacamole_48.wav" (sin cambios)
+  cabina-4x12-greenback-b.wav= "4_Pesto_Paladin_48.wav" (sin cambios)
+
+MOTOR .nam: NeuralAudio (MIT) github.com/mikeoliphant/NeuralAudio.
+Sin garantia. JH Hurtado no esta afiliado ni respaldado por ningun fabricante
+de amplificadores, altavoces o microfonos; los nombres de equipo se citan solo
+para identificar la procedencia de cada captura.

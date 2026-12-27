@@ -159,10 +159,53 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
     addKnob(boost, boostL, "Chute", "boost");
     addKnob(master, masterL, "Master", "master");
     addKnob(chug, chugL, "Chug", "chug");
-    addKnob(hpHz, hpL, "Pasa-altos", "hpHz");
-    addKnob(lpHz, lpL, "Pasa-bajos", "lpHz");
+    addKnob(hpHz, hpL, "Low-cut", "hpHz");
+    addKnob(lpHz, lpL, "Anti-fizz", "lpHz");
     addKnob(palm, palmL, "Palm mute", "palm");
     addKnob(pedal, pedalL, "Pedal TS", "pedal");
+    addKnob(gateHold, gateHoldL, "Gate hold", "gateHold");
+    addKnob(gateRelease, gateReleaseL, "Gate rel.", "gateRelease");
+    addKnob(noiseRed, noiseRedL, "Anti-ruido", "noiseRed");
+    addKnob(blend, blendL, "Blend limpio", "blend");
+    addKnob(denoise, denoiseL, "Limpiar DI", "denoise");
+    guitarsBox.addItemList({"1 guitarra", "Estereo: 2 cadenas", "Quad Sneap: 4 cadenas"}, 1);
+    guitarsBox.setSelectedId(1, dontSendNotification);
+    guitarsBox.onChange = [this] {
+        if (auto* param = proc.apvts.getParameter("guitars"))
+            param->setValueNotifyingHost(
+                param->convertTo0to1((float)(guitarsBox.getSelectedId() - 1)));
+    };
+    addAndMakeVisible(guitarsBox);
+    // Amplificador: propio JH o captura .nam real; Cabinet: interno o IR externa
+    ampBox.addItem("Ampli: propio JH", 1);
+    for (int i = 0; i < JHHurtadoProcessor::numFactoryNam; i++)
+        ampBox.addItem(JHHurtadoProcessor::factoryNamName(i), 2 + i);
+    ampBox.addItem("Captura .nam de archivo...", 2 + JHHurtadoProcessor::numFactoryNam);
+    ampBox.setSelectedId(1, dontSendNotification);
+    ampBox.onChange = [this] {
+        int sel = ampBox.getSelectedId();
+        auto setMode = [this](float v) {
+            if (auto* param = proc.apvts.getParameter("ampMode"))
+                param->setValueNotifyingHost(param->convertTo0to1(v));
+        };
+        if (sel == 1) setMode(0.0f);
+        else if (sel >= 2 && sel < 2 + JHHurtadoProcessor::numFactoryNam)
+        {
+            if (proc.loadFactoryNam(sel - 2)) setMode(1.0f);
+        }
+        else namBtn.onClick(); // elegir archivo .nam propio (Tone3000, etc.)
+    };
+    addAndMakeVisible(ampBox);
+    cabBox.addItemList({"Cabinet: interno A/B", "Cabinet: real 4x12 / IR externa"}, 1);
+    cabBox.setSelectedId(1, dontSendNotification);
+    cabBox.onChange = [this] {
+        if (auto* param = proc.apvts.getParameter("cabMode"))
+            param->setValueNotifyingHost(
+                param->convertTo0to1((float)(cabBox.getSelectedId() - 1)));
+    };
+    addAndMakeVisible(cabBox);
+    addKnob(namIn, namInL, "Capt. entrada", "namIn");
+    addKnob(namOut, namOutL, "Capt. salida", "namOut");
 
     for (int i = 0; i < 7; i++)
     {
@@ -188,6 +231,8 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
                     {
                         proc.loadIRFile(slot, f);
                         irLabel[slot].setText(proc.irName[slot], dontSendNotification);
+                        if (auto* param = proc.apvts.getParameter("cabMode"))
+                            param->setValueNotifyingHost(param->convertTo0to1(1.0f));
                     }
                 });
         };
@@ -216,8 +261,12 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
             File::getSpecialLocation(File::userHomeDirectory), "*.nam");
         chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
             [this](const FileChooser& fc) { auto f = fc.getResult();
-                if (f.existsAsFile()) { proc.namPath = f.getFullPathName();
-                    namBtn.setButtonText("NAM: " + f.getFileName()); } });
+                if (f.existsAsFile() && proc.loadNamFile(f)) {
+                    namBtn.setButtonText("NAM: " + f.getFileName());
+                    if (auto* param = proc.apvts.getParameter("ampMode"))
+                        param->setValueNotifyingHost(param->convertTo0to1(1.0f));
+                } else if (f.existsAsFile())
+                    namBtn.setButtonText("NAM: no se pudo cargar"); });
     };
     addAndMakeVisible(namBtn);
     aiBtn.setButtonText("Analizador: ajustar sonido");
@@ -238,8 +287,8 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
         };
         if (low > mid + 6) { setP("chug", 0.7f); setP("hpHz", 90.0f); setP("eq1", -3.0f); }
         else if (low > mid) { setP("chug", 0.45f); setP("hpHz", 80.0f); }
-        if (high > mid + 4) setP("lpHz", 9000.0f);
-        else if (high < mid - 18) setP("lpHz", 14000.0f);
+        if (high > mid + 4) setP("lpHz", 8000.0f);
+        else if (high < mid - 18) setP("lpHz", 12000.0f);
         aiBtn.setButtonText("Analizador: ajustado");
     };
     addAndMakeVisible(aiBtn);
@@ -279,11 +328,31 @@ void JHHurtadoEditor::timerCallback()
         { irOnBtn.setToggleState(on, dontSendNotification);
           irOnBtn.setButtonText(on ? "Cabina: ON" : "Cabina: OFF"); }
     }
+    if (auto* par = proc.apvts.getRawParameterValue("guitars"))
+    {
+        int sel = (int) std::round(par->load()) + 1;
+        if (guitarsBox.getSelectedId() != sel) guitarsBox.setSelectedId(sel, dontSendNotification);
+    }
     if (auto* par = proc.apvts.getRawParameterValue("channel"))
     {
         int sel = (int) std::round(par->load()) + 1;
         if (channelBox.getSelectedId() != sel) channelBox.setSelectedId(sel, dontSendNotification);
     }
+    if (auto* par = proc.apvts.getRawParameterValue("ampMode"))
+    {
+        bool nam = par->load() > 0.5f;
+        int sel = ampBox.getSelectedId();
+        if (!nam && sel != 1) ampBox.setSelectedId(1, dontSendNotification);
+        if (nam && sel == 1)
+            ampBox.setSelectedId(2 + proc.factoryNamIndex, dontSendNotification);
+    }
+    if (auto* par = proc.apvts.getRawParameterValue("cabMode"))
+    {
+        int sel = (int) std::round(par->load()) + 1;
+        if (cabBox.getSelectedId() != sel) cabBox.setSelectedId(sel, dontSendNotification);
+    }
+    if (proc.namLoaded.load() && !namBtn.getButtonText().startsWith("NAM: "))
+        namBtn.setButtonText("NAM: " + proc.namName);
     float hz = proc.tunerHz.load();
     if (hz > 50 && hz < 1200)
     {
@@ -377,15 +446,26 @@ void JHHurtadoEditor::resized()
     irLabel[1].setBounds(182, 368, 220, 30);
     irBlend.setBounds(24, 398, 90, 44);
     irBlendL.setBounds(118, 410, 90, 18);
-    irOnBtn.setBounds(300, 406, 110, 30);
-    toneBtn.setBounds(24, 440, 220, 28);
+    irOnBtn.setBounds(416, 330, 88, 30);
+    guitarsBox.setBounds(214, 398, 196, 30);
+    ampBox.setBounds((int)(w * 0.46f) - 204, 80, 204, 24);
+    cabBox.setBounds((int)(w * 0.46f) - 204, 300, 204, 24);
+    namIn.setBounds(416, 392, 44, 40);
+    namInL.setBounds(404, 432, 68, 14);
+    namOut.setBounds(468, 392, 44, 40);
+    namOutL.setBounds(456, 432, 68, 14);
+    toneBtn.setBounds((int)(w * 0.48f) + 264, 440, 220, 28);
     namBtn.setBounds(252, 440, 190, 28);
     aiBtn.setBounds((int)(w * 0.48f) + 12, 440, 240, 28);
+    // boton Tone3000 junto al de captura, en el panel de cabina
+    toneBtn.setBounds(24, 440, 220, 28);
 
     int fxX = (int)(w * 0.48f) + 12;
     int fxW = (int)(w * 0.50f) - 24;
     knobRow({{&delayMix,&delayL},{&reverb,&reverbL},
              {&hpHz,&hpL},{&lpHz,&lpL},
+             {&gateHold,&gateHoldL},{&gateRelease,&gateReleaseL},
+             {&noiseRed,&noiseRedL},{&blend,&blendL},{&denoise,&denoiseL},
              {&boost,&boostL},{&master,&masterL}}, fxX, 330, fxW);
 
     tunerLabel.setBounds(24, getHeight() - 92, getWidth() - 48, 40);
@@ -400,7 +480,15 @@ void JHHurtadoEditor::filesDropped(const StringArray& files, int, int)
 {
     for (auto& fn : files) {
         File f(fn);
-        if (fn.endsWithIgnoreCase(".wav")) { proc.loadIRFile(0, f); irLabel[0].setText(proc.irName[0], dontSendNotification); }
-        if (fn.endsWithIgnoreCase(".nam")) { proc.namPath = fn; namBtn.setButtonText("NAM: " + f.getFileName()); }
+        if (fn.endsWithIgnoreCase(".wav")) {
+            proc.loadIRFile(0, f); irLabel[0].setText(proc.irName[0], dontSendNotification);
+            if (auto* param = proc.apvts.getParameter("cabMode"))
+                param->setValueNotifyingHost(param->convertTo0to1(1.0f));
+        }
+        if (fn.endsWithIgnoreCase(".nam") && proc.loadNamFile(f)) {
+            namBtn.setButtonText("NAM: " + f.getFileName());
+            if (auto* param = proc.apvts.getParameter("ampMode"))
+                param->setValueNotifyingHost(param->convertTo0to1(1.0f));
+        }
     }
 }
