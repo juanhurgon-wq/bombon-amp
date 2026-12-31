@@ -30,6 +30,50 @@ void JHLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int w, int h,
     float radius = jmin(bounds.getWidth(), bounds.getHeight()) / 2.0f;
     auto centre = bounds.getCentre();
     float angle = start + pos * (end - start);
+    if (muisca)
+    {
+        // Mando disco solar de oro tumbaga con rayos y puntero esmeralda
+        const Colour oro(0xffc9962e), oroClaro(0xffe8c877), oroOscuro(0xff6e4f14),
+                     esmeralda(0xff12d67a);
+        for (int i = 0; i < 24; i++)
+        {
+            float a = start + (end - start) * (float)i / 23.0f;
+            float largo = (i % 2 == 0) ? 5.0f : 3.0f;
+            g.setColour(i % 2 == 0 ? oro : oroOscuro);
+            g.drawLine(centre.x + (radius - 1.0f) * std::sin(a),
+                       centre.y - (radius - 1.0f) * std::cos(a),
+                       centre.x + (radius + largo - 4.0f) * std::sin(a),
+                       centre.y - (radius + largo - 4.0f) * std::cos(a), 1.6f);
+        }
+        Path arc;
+        arc.addCentredArc(centre.x, centre.y, radius - 4.0f, radius - 4.0f, 0, start, end, true);
+        g.setColour(Colour(0xff3a2c12));
+        g.strokePath(arc, PathStrokeType(3.0f, PathStrokeType::curved, PathStrokeType::rounded));
+        Path arcOn;
+        arcOn.addCentredArc(centre.x, centre.y, radius - 4.0f, radius - 4.0f, 0, start, angle, true);
+        g.setColour(esmeralda);
+        g.strokePath(arcOn, PathStrokeType(3.0f, PathStrokeType::curved, PathStrokeType::rounded));
+        auto knob = Rectangle<float>(centre.x - radius * 0.70f, centre.y - radius * 0.70f,
+                                     radius * 1.40f, radius * 1.40f);
+        ColourGradient grad(oroClaro, knob.getCentreX(), knob.getY(),
+                            oroOscuro, knob.getCentreX(), knob.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillEllipse(knob);
+        g.setColour(oroOscuro); g.drawEllipse(knob, 1.6f);
+        g.setColour(oro.withAlpha(0.8f)); g.drawEllipse(knob.reduced(3.5f), 1.0f);
+        g.setColour(Colour(0xff2a1e08)); g.drawEllipse(knob.reduced(7.0f), 0.8f);
+        Point<float> p1(centre.x + radius * 0.30f * std::sin(angle),
+                        centre.y - radius * 0.30f * std::cos(angle));
+        Point<float> p2(centre.x + radius * 0.62f * std::sin(angle),
+                        centre.y - radius * 0.62f * std::cos(angle));
+        g.setColour(Colour(0xff241806));
+        g.drawLine(p1.x, p1.y, p2.x, p2.y, 3.4f);
+        g.setColour(esmeralda);
+        g.fillEllipse(p2.x - 2.6f, p2.y - 2.6f, 5.2f, 5.2f);
+        g.setColour(oroOscuro);
+        g.fillEllipse(centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
+        return;
+    }
     // marcas de recorrido
     for (int i = 0; i <= 10; i++)
     {
@@ -73,6 +117,21 @@ void JHLookAndFeel::drawButtonBackground(Graphics& g, Button& b,
                                          const Colour&, bool highlighted, bool down)
 {
     auto r = b.getLocalBounds().toFloat().reduced(0.5f);
+    if (muisca)
+    {
+        Colour base = b.getToggleState() ? Colour(0xff14532d) : Colour(0xff1b1712);
+        if (down) base = base.darker(0.25f);
+        else if (highlighted) base = base.brighter(0.20f);
+        ColourGradient grad(base.brighter(0.25f), r.getCentreX(), r.getY(),
+                            base.darker(0.25f), r.getCentreX(), r.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillRoundedRectangle(r, 5.0f);
+        g.setColour(b.getToggleState() ? Colour(0xff12d67a) : Colour(0xffc9962e));
+        g.drawRoundedRectangle(r, 5.0f, 1.2f);
+        g.setColour(Colour(0x55c9962e));
+        g.drawRoundedRectangle(r.reduced(2.0f), 4.0f, 0.7f);
+        return;
+    }
     Colour base = b.getToggleState() ? Colour(0xff3d5a12) : Colour(0xff1c211a);
     if (down) base = base.darker(0.25f);
     else if (highlighted) base = base.brighter(0.18f);
@@ -88,11 +147,14 @@ void JHLookAndFeel::drawComboBox(Graphics& g, int w, int h, bool,
                                  int, int, int, int, ComboBox& box)
 {
     auto r = Rectangle<float>(0, 0, (float)w, (float)h).reduced(0.5f);
-    ColourGradient grad(Colour(0xff20261e), r.getCentreX(), r.getY(),
-                        Colour(0xff12160f), r.getCentreX(), r.getBottom(), false);
+    ColourGradient grad(muisca ? Colour(0xff241d14) : Colour(0xff20261e),
+                        r.getCentreX(), r.getY(),
+                        muisca ? Colour(0xff120e09) : Colour(0xff12160f),
+                        r.getCentreX(), r.getBottom(), false);
     g.setGradientFill(grad);
     g.fillRoundedRectangle(r, 6.0f);
-    g.setColour(box.hasKeyboardFocus(false) ? accent : Colour(0xff39422f));
+    g.setColour(box.hasKeyboardFocus(false) ? accent
+                : (muisca ? Colour(0xffc9962e) : Colour(0xff39422f)));
     g.drawRoundedRectangle(r, 6.0f, 1.0f);
     auto arrow = Rectangle<float>((float)w - 22.0f, 0, 16.0f, (float)h);
     Path tri;
@@ -106,9 +168,10 @@ void JHLookAndFeel::drawComboBox(Graphics& g, int w, int h, bool,
 void SpectrumView::paint(Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    g.setColour(Colour(0xff0c100c));
+    const bool muisca = proc.skinIndex == 4;
+    g.setColour(muisca ? Colour(0xff100c07) : Colour(0xff0c100c));
     g.fillRoundedRectangle(r, 6.0f);
-    g.setColour(Colour(0xff39422f));
+    g.setColour(muisca ? Colour(0xffc9962e) : Colour(0xff39422f));
     g.drawRoundedRectangle(r, 6.0f, 1.0f);
     // rejilla de frecuencias (log)
     g.setFont(10.0f);
@@ -117,9 +180,9 @@ void SpectrumView::paint(Graphics& g)
     {
         float x = r.getX() + r.getWidth() *
             (float)(std::log(f / 40.0) / std::log(16000.0 / 40.0));
-        g.setColour(Colour(0xff1e261c));
+        g.setColour(muisca ? Colour(0xff2e2412) : Colour(0xff1e261c));
         g.drawVerticalLine((int)x, r.getY(), r.getBottom());
-        g.setColour(Colour(0xff8a9782));
+        g.setColour(muisca ? Colour(0xffc9a45c) : Colour(0xff8a9782));
         g.drawText(f >= 1000 ? String(f / 1000, 0) + "k" : String((int)f),
                    (int)x - 14, (int)r.getBottom() - 14, 28, 12,
                    Justification::centred);
@@ -138,7 +201,7 @@ void SpectrumView::paint(Graphics& g)
         if (path.isEmpty()) path.startNewSubPath(x, y);
         else path.lineTo(x, y);
     }
-    g.setColour(Colour(0xff8be000));
+    g.setColour(muisca ? Colour(0xffe8c877) : Colour(0xff8be000));
     g.strokePath(path, PathStrokeType(1.6f));
 }
 
@@ -148,6 +211,9 @@ JHHurtadoEditor::Skin JHHurtadoEditor::skin() const
         case 1: return { Colour(0xfff2efe9), Colour(0xffffffff), Colour(0xffe4ded2), Colour(0xff22201c), Colour(0xff6b655a), Colour(0xffc96a12) };
         case 2: return { Colour(0xff161a20), Colour(0xff1e242e), Colour(0xff11151b), Colour(0xffe8edf2), Colour(0xff93a1b3), Colour(0xff5aa7d6) };
         case 3: return { Colour(0xff201416), Colour(0xff2a1a1e), Colour(0xff170e10), Colour(0xfff3e7e4), Colour(0xffb08d8d), Colour(0xffd6544e) };
+        // Precolombino muisca (diseno aprobado por Juan): piedra oscura,
+        // oro tumbaga y esmeralda.
+        case 4: return { Colour(0xff14100b), Colour(0xff1d1710), Colour(0xff0d0a07), Colour(0xfff0dfba), Colour(0xffc9a45c), Colour(0xff12d67a) };
         default: return { Colour(0xff0a0c0a), Colour(0xff141814), Colour(0xff050605), Colour(0xffe9f0e2), Colour(0xff8a9782), Colour(0xff8be000) };
     }
 }
@@ -161,6 +227,12 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
 
     logoImage = ImageCache::getFromMemory(BinaryData::logo_jpg,
                                           BinaryData::logo_jpgSize);
+    tunjoImage = ImageCache::getFromMemory(BinaryData::muiscatunjo_jpg,
+                                           BinaryData::muiscatunjo_jpgSize);
+    aguilaImage = ImageCache::getFromMemory(BinaryData::muiscaaguila_jpg,
+                                            BinaryData::muiscaaguila_jpgSize);
+    solImage = ImageCache::getFromMemory(BinaryData::muiscasol_jpg,
+                                         BinaryData::muiscasol_jpgSize);
     titleLabel.setText("JH HURTADO", dontSendNotification);
     titleLabel.setFont(Font(FontOptions(30.0f, Font::bold)));
     titleLabel.setColour(Label::textColourId, Colour(0xffe9f0e2));
@@ -190,14 +262,12 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
                 param->convertTo0to1((float)(channelBox.getSelectedId() - 1)));
     };
     addAndMakeVisible(channelBox);
-    skinBox.addItemList({"Metal negro","Claro","Acero","Burdeos"}, 1);
+    skinBox.addItemList({"Metal negro","Claro","Acero","Burdeos",
+                         "Precolombino muisca"}, 1);
     skinBox.setSelectedId(proc.skinIndex + 1, dontSendNotification);
     skinBox.onChange = [this] { proc.skinIndex = skinBox.getSelectedId() - 1;
-        lnf.accent = skin().accent; lnf.setColour(Label::textColourId, skin().text);
-        subtitleLabel.setColour(Label::textColourId, skin().accent);
-        setLookAndFeel(nullptr); setLookAndFeel(&lnf); repaint(); };
-    lnf.accent = skin().accent; lnf.setColour(Label::textColourId, skin().text);
-    subtitleLabel.setColour(Label::textColourId, skin().accent);
+        applySkin(); };
+    applySkin();
     addAndMakeVisible(skinBox);
     distBox.addItemList({"Dist: Valvula","Dist: Diodo","Dist: Fuzz","Dist: Moderno"}, 1);
     distBox.setSelectedId(1, dontSendNotification);
@@ -348,6 +418,12 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
         cabBox.setSelectedId(2, dontSendNotification);
     };
     addAndMakeVisible(randomBtn);
+    favBtn.setButtonText("Guardar esta combinacion");
+    favBtn.onClick = [this] {
+        randomLabel.setText(LibraryBrowser::saveCurrentCombination(proc),
+                            dontSendNotification);
+    };
+    addAndMakeVisible(favBtn);
     randomLabel.setFont(Font(FontOptions(12.0f)));
     addAndMakeVisible(randomLabel);
     dynEqBtn.setButtonText("EQ dinamico + Suavizador DI");
@@ -416,6 +492,39 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
     startTimerHz(10);
 }
 
+void JHHurtadoEditor::applySkin()
+{
+    const bool muisca = proc.skinIndex == 4;
+    lnf.muisca = muisca;
+    lnf.accent = skin().accent;
+    lnf.setColour(Label::textColourId, skin().text);
+    lnf.setColour(ComboBox::textColourId, skin().text);
+    lnf.setColour(ComboBox::arrowColourId, skin().accent);
+    lnf.setColour(TextButton::textColourOffId, skin().text);
+    lnf.setColour(Slider::textBoxTextColourId,
+                  muisca ? Colour(0xffe8c877) : Colour(0xffcfe8a8));
+    lnf.setColour(Slider::textBoxBackgroundColourId,
+                  muisca ? Colour(0xff120e09) : Colour(0xff0e110e));
+    lnf.setColour(Slider::textBoxOutlineColourId,
+                  muisca ? Colour(0xff6e4f14) : Colour(0xff2c332a));
+    lnf.setColour(Slider::thumbColourId,
+                  muisca ? Colour(0xff12d67a) : Colour(0xff8be000));
+    lnf.setColour(Slider::trackColourId,
+                  muisca ? Colour(0xff6e4f14) : Colour(0xff39422f));
+    titleLabel.setColour(Label::textColourId,
+                         muisca ? Colour(0xffe8c877) : Colour(0xffe9f0e2));
+    subtitleLabel.setText(muisca
+        ? "SOL MUISCA  -  TUMBAGA  -  PIEDRA  -  ESMERALDA"
+        : "AMPLIFICADOR VIRTUAL  -  CAPTURAS REALES  -  QUAD EN FASE",
+        dontSendNotification);
+    subtitleLabel.setColour(Label::textColourId,
+                            muisca ? Colour(0xffc9a45c) : skin().accent);
+    setLookAndFeel(nullptr);
+    setLookAndFeel(&lnf);
+    resized();
+    repaint();
+}
+
 JHHurtadoEditor::~JHHurtadoEditor() { setLookAndFeel(nullptr); }
 
 void JHHurtadoEditor::addKnob(Slider& s, Label& l, const String& name,
@@ -436,6 +545,11 @@ void JHHurtadoEditor::addKnob(Slider& s, Label& l, const String& name,
 
 void JHHurtadoEditor::timerCallback()
 {
+    static int favTick = 0;
+    if (++favTick % 10 == 0) // estrella de favorito al dia, 1 vez/s
+        favBtn.setButtonText(LibraryBrowser::currentCombinationIsSaved(proc)
+            ? String(CharPointer_UTF8("\xe2\x98\x85 Combinacion guardada"))
+            : "Guardar esta combinacion");
     if (auto* par = proc.apvts.getRawParameterValue("distType"))
     {
         int sel = (int) std::round(par->load()) + 1;
@@ -530,29 +644,121 @@ void JHHurtadoEditor::paint(Graphics& g)
         g.setColour(sk.accent.withAlpha(0.55f));
         g.drawRoundedRectangle(logoBox, 10.0f, 1.0f);
     }
-    g.setColour(sk.accent);
+    const bool muisca = proc.skinIndex == 4;
+    const Colour oro(0xffc9962e), oroClaro(0xffe8c877), esmeralda(0xff12d67a);
+    float w = r.getWidth(), h = r.getHeight();
+    if (muisca)
+    {
+        // Piedra oscura moteada (determinista, sin parpadeo)
+        Random rnd(20261231);
+        for (int i = 0; i < 900; i++)
+        {
+            float px = rnd.nextFloat() * w, py = rnd.nextFloat() * h;
+            g.setColour(Colour(rnd.nextBool() ? 0x14ffffff : 0x18000000));
+            g.fillEllipse(px, py, 1.0f + rnd.nextFloat() * 2.2f,
+                          1.0f + rnd.nextFloat() * 1.6f);
+        }
+        // Sol muisca en la cabecera, entre el titulo y los selectores
+        if (solImage.isValid())
+        {
+            auto solBox = Rectangle<float>(386.0f, 1.0f, 86.0f, 86.0f);
+            g.saveState();
+            Path clip; clip.addEllipse(solBox);
+            g.reduceClipRegion(clip);
+            g.setOpacity(0.95f);
+            g.drawImage(solImage, solBox, RectanglePlacement::centred);
+            g.restoreState();
+            g.setColour(oro.withAlpha(0.8f));
+            g.drawEllipse(solBox, 1.4f);
+        }
+    }
+    g.setColour(muisca ? oro : sk.accent);
     g.fillRect(0.0f, 88.0f, r.getWidth(), 2.0f);
+    // Greca escalonada muisca repetida en horizontal
+    auto greca = [&](float gx, float gy, float gw) {
+        if (!muisca) return;
+        g.setColour(oro.withAlpha(0.75f));
+        for (float x = gx; x < gx + gw - 14.0f; x += 18.0f)
+        {
+            Path p;
+            p.startNewSubPath(x, gy + 8.0f);
+            p.lineTo(x + 12.0f, gy + 8.0f); p.lineTo(x + 12.0f, gy);
+            p.lineTo(x + 4.0f, gy); p.lineTo(x + 4.0f, gy + 5.0f);
+            p.lineTo(x + 9.0f, gy + 5.0f);
+            g.strokePath(p, PathStrokeType(1.4f));
+        }
+    };
+    auto esmeraldaRombo = [&](float cx, float cy, float s) {
+        Path p;
+        p.startNewSubPath(cx, cy - s); p.lineTo(cx + s * 0.7f, cy);
+        p.lineTo(cx, cy + s); p.lineTo(cx - s * 0.7f, cy);
+        p.closeSubPath();
+        ColourGradient grad(Colour(0xff5ff2a8), cx, cy - s,
+                            Colour(0xff067a3d), cx, cy + s, false);
+        g.setGradientFill(grad); g.fillPath(p);
+        g.setColour(oro); g.strokePath(p, PathStrokeType(1.2f));
+    };
     // paneles de seccion
     auto panel = [&](Rectangle<float> b, const String& title) {
         ColourGradient pg(sk.panel.brighter(0.10f), b.getCentreX(), b.getY(),
                           sk.panel.darker(0.15f), b.getCentreX(), b.getBottom(), false);
         g.setGradientFill(pg);
         g.fillRoundedRectangle(b, 10.0f);
-        g.setColour(Colour(0xff39422f));
-        g.drawRoundedRectangle(b, 10.0f, 1.0f);
-        g.setColour(sk.accent);
-        g.fillRoundedRectangle(Rectangle<float>(b.getX() + 10, b.getY() + 9, 18, 3), 1.5f);
-        g.setColour(sk.muted);
+        g.setColour(muisca ? oro.withAlpha(0.85f) : Colour(0xff39422f));
+        g.drawRoundedRectangle(b, 10.0f, muisca ? 1.4f : 1.0f);
+        if (muisca)
+        {
+            g.setColour(oro.withAlpha(0.35f));
+            g.drawRoundedRectangle(b.reduced(3.0f), 8.0f, 0.8f);
+            esmeraldaRombo(b.getX() + 14.0f, b.getY() + 11.0f, 5.0f);
+        }
+        else
+        {
+            g.setColour(sk.accent);
+            g.fillRoundedRectangle(Rectangle<float>(b.getX() + 10, b.getY() + 9, 18, 3), 1.5f);
+        }
+        g.setColour(muisca ? oroClaro : sk.muted);
         g.setFont(Font(FontOptions(12.0f, Font::bold)));
         g.drawText(title, b.withHeight(20).translated(34, 3),
                    Justification::centredLeft);
     };
-    float w = r.getWidth(), h = r.getHeight();
     panel({12, 100, w * 0.46f, 200}, "AMPLIFICADOR");
     panel({w * 0.48f, 100, w * 0.50f, 200}, "FRECUENCIAS (EQ + ESPECTRO)");
     panel({12, 310, w * 0.46f, 168}, "CABINA - DOBLE IR PROPORCIONAL");
     panel({w * 0.48f, 310, w * 0.50f, 168}, "EFECTOS Y SALIDA");
     panel({12, 488, w - 24, h - 500}, "AFINADOR + PRUEBA NULL / FASE");
+    if (muisca)
+    {
+        // Tunjo y aguila del diseno aprobado, como relieve tras los
+        // controles (no tapan nada: los controles se pintan encima).
+        if (tunjoImage.isValid())
+        {
+            g.saveState(); g.setOpacity(0.52f);
+            g.drawImage(tunjoImage,
+                        Rectangle<float>(12.0f, 100.0f, 84.0f, 380.0f),
+                        RectanglePlacement::centred);
+            g.restoreState();
+        }
+        if (aguilaImage.isValid())
+        {
+            g.saveState(); g.setOpacity(0.52f);
+            g.drawImage(aguilaImage,
+                        Rectangle<float>(w - 96.0f, 100.0f, 84.0f, 380.0f),
+                        RectanglePlacement::centred);
+            g.restoreState();
+        }
+        greca(14.0f, 92.0f, w - 28.0f);
+        greca(14.0f, h - 12.0f, w - 28.0f);
+        // Marco dorado doble y esmeraldas en las esquinas
+        g.setColour(oro.withAlpha(0.9f));
+        g.drawRect(r.reduced(2.0f), 1.6f);
+        g.setColour(oro.withAlpha(0.4f));
+        g.drawRect(r.reduced(5.0f), 0.8f);
+        esmeraldaRombo(14.0f, 14.0f, 6.0f);
+        esmeraldaRombo(w - 14.0f, 14.0f, 6.0f);
+        esmeraldaRombo(14.0f, h - 18.0f, 6.0f);
+        esmeraldaRombo(w - 14.0f, h - 18.0f, 6.0f);
+    }
 }
 
 void JHHurtadoEditor::resized()
@@ -561,8 +767,14 @@ void JHHurtadoEditor::resized()
     float w = (float) r.getWidth();
     titleLabel.setBounds(98, 12, 300, 40);
     subtitleLabel.setBounds(100, 52, 420, 18);
-    distBox.setBounds(430, 26, juce::jmax(100, (int)(w - 520) - 440), 34);
-    skinBox.setBounds((int)(w - 520), 26, 130, 34);
+    if (proc.skinIndex == 4)
+    {
+        // Cabecera muisca: hueco para el sol entre titulo y selectores
+        distBox.setBounds(480, 26, juce::jmax(72, (int)(w - 560) - 480), 34);
+    }
+    else
+        distBox.setBounds(430, 26, juce::jmax(100, (int)(w - 560) - 440), 34);
+    skinBox.setBounds((int)(w - 560), 26, 170, 34);
     presetBox.setBounds((int)(w - 380), 26, 180, 34);
     channelBox.setBounds((int)(w - 190), 26, 174, 34);
 
@@ -610,7 +822,8 @@ void JHHurtadoEditor::resized()
     // botones biblioteca/Tone3000 en el panel de cabina
     toneBtn.setBounds(110, 444, 196, 28);
     randomBtn.setBounds(314, 444, 196, 28);
-    randomLabel.setBounds(110, 466, 400, 12);
+    favBtn.setBounds(518, 444, 240, 28);
+    randomLabel.setBounds(110, 466, 648, 12);
     dynEqBtn.setBounds(getWidth() - 264, getHeight() - 88, 240, 30);
     dynEqView.setBounds(getLocalBounds());
     pcBtn.setBounds((int)(w * 0.48f) + 264, 444, 220, 28);

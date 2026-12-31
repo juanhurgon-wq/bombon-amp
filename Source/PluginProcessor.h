@@ -58,7 +58,7 @@ public:
     // Para la GUI: espectro + afinador + niveles
     static constexpr int fftOrder = 11, fftSize = 1 << fftOrder;
     std::atomic<float> spectrum[fftSize / 2];
-    int skinIndex = 0; // 0 Grafito, 1 Claro, 2 Acero, 3 Burdeos
+    int skinIndex = 0; // 0 Metal negro, 1 Claro, 2 Acero, 3 Burdeos, 4 Precolombino muisca
     std::atomic<float> tunerHz { 0.0f }, inLevel { 0.0f }, outLevel { 0.0f };
     // Prueba Null / Fase: residuo (procesado - seco alineado en latencia
     // y nivel), relacion residuo/procesado, ganancia de ajuste y

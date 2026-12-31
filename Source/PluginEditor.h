@@ -10,6 +10,7 @@ class JHLookAndFeel : public juce::LookAndFeel_V4
 public:
     JHLookAndFeel();
     juce::Colour accent { 0xff8be000 };
+    bool muisca = false; // skin precolombina: oro tumbaga + esmeralda
     void drawRotarySlider(juce::Graphics&, int x, int y, int w, int h,
                           float sliderPos, float startAngle, float endAngle,
                           juce::Slider&) override;
@@ -57,12 +58,13 @@ private:
     juce::Slider nullAdj; juce::Label nullAdjL, nullLabel;
     struct Skin { juce::Colour bg, panel, header, text, muted, accent; };
     Skin skin() const;
-    juce::TextButton irBtn[2], irOnBtn, toneBtn, namBtn, aiBtn, pcBtn, randomBtn, dynEqBtn;
+    juce::TextButton irBtn[2], irOnBtn, toneBtn, namBtn, aiBtn, pcBtn, randomBtn, dynEqBtn, favBtn;
     DynEqView dynEqView;
     juce::Slider room; juce::Label roomL, randomLabel;
     LibraryBrowser library;
     juce::Label irLabel[2], tunerLabel, titleLabel, subtitleLabel;
-    juce::Image logoImage;
+    juce::Image logoImage, tunjoImage, aguilaImage, solImage;
+    void applySkin();
     SpectrumView spectrum;
     std::unique_ptr<juce::FileChooser> chooser;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(JHHurtadoEditor)

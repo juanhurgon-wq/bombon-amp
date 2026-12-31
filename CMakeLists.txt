@@ -100,8 +100,29 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/logo.jpg.b64")
         message(FATAL_ERROR "No se pudo decodificar el logotipo")
     endif()
 endif()
+# Skin precolombina muisca: recortes de la imagen de diseno aprobada por Juan
+# (tunjo, aguila y sol), como .jpg.b64 de texto igual que el logotipo.
+set(JH_MUISCA_JPGS "")
+foreach(motivo muisca-tunjo muisca-aguila muisca-sol)
+    set(b64 "${CMAKE_CURRENT_SOURCE_DIR}/assets/${motivo}.jpg.b64")
+    set(jpg "${CMAKE_CURRENT_BINARY_DIR}/factory-ir/${motivo}.jpg")
+    if(EXISTS "${b64}")
+        find_package(Python3 COMPONENTS Interpreter REQUIRED)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/factory-ir")
+        execute_process(
+            COMMAND "${Python3_EXECUTABLE}" -c
+                "import base64,sys; open(sys.argv[2],'wb').write(base64.b64decode(open(sys.argv[1]).read()))"
+                "${b64}" "${jpg}"
+            RESULT_VARIABLE JH_MUISCA_RC)
+        if(NOT JH_MUISCA_RC EQUAL 0)
+            message(FATAL_ERROR "No se pudo decodificar ${b64}")
+        endif()
+        list(APPEND JH_MUISCA_JPGS "${jpg}")
+    endif()
+endforeach()
 juce_add_binary_data(JHHurtadoAssets SOURCES
     ${JH_LOGO_JPG}
+    ${JH_MUISCA_JPGS}
     assets/factory/nam/highgain-bloque.nam
     assets/factory/nam/highgain-rojo.nam
     assets/factory/nam/crunch-britanico.nam
