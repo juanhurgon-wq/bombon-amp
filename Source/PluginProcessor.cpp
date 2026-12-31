@@ -67,6 +67,25 @@ AudioProcessorValueTreeState::ParameterLayout JHHurtadoProcessor::createLayout()
     // 3 bypass seco alineado a la latencia declarada.
     params.push_back(std::unique_ptr<RangedAudioParameter>(pfStep("nullMode", "Prueba Null", 0, 3, 0)));
     params.push_back(std::unique_ptr<RangedAudioParameter>(pfStep("nullAdj", "Null ajuste muestras", -128, 128, 0)));
+    // Sala de mezcla + EQ dinamico + suavizador DI (al final: compatibles)
+    params.push_back(std::unique_ptr<RangedAudioParameter>(pf("roomMix", "Sala de mezcla", 0, 1, 0.15f)));
+    params.push_back(std::unique_ptr<RangedAudioParameter>(pf("sootheAmt", "Suavizador DI cantidad", 0, 1, 0.35f)));
+    params.push_back(std::unique_ptr<RangedAudioParameter>(pf("sootheDepth", "Suavizador DI profundidad", 0, 1, 0.5f)));
+    params.push_back(std::unique_ptr<RangedAudioParameter>(pf("sootheMix", "Suavizador DI mezcla", 0, 1, 1.0f)));
+    {
+        const float df[6] = {80, 250, 700, 1800, 3500, 8000};
+        const float dt[6] = {1, 0, 0, 0, 0, 2};
+        for (int i = 0; i < 6; i++)
+        {
+            String b = "dyn" + String(i);
+            params.push_back(std::unique_ptr<RangedAudioParameter>(pf(b+"Freq", "EQ din banda "+String(i+1)+" Hz", 25, 18000, df[i])));
+            params.push_back(std::unique_ptr<RangedAudioParameter>(pf(b+"Gain", "EQ din banda "+String(i+1)+" dB", -18, 18, 0)));
+            params.push_back(std::unique_ptr<RangedAudioParameter>(pf(b+"Q", "EQ din banda "+String(i+1)+" Q", 0.3f, 10, 1.0f)));
+            params.push_back(std::unique_ptr<RangedAudioParameter>(pfStep(b+"Type", "EQ din banda "+String(i+1)+" tipo", 0, 4, dt[i])));
+            params.push_back(std::unique_ptr<RangedAudioParameter>(pf(b+"Thresh", "EQ din banda "+String(i+1)+" umbral dB", -60, 0, -24)));
+            params.push_back(std::unique_ptr<RangedAudioParameter>(pf(b+"Range", "EQ din banda "+String(i+1)+" rango dB", -15, 15, i == 4 ? -4.0f : 0.0f)));
+        }
+    }
     return { params.begin(), params.end() };
 }
 
@@ -135,6 +154,10 @@ void JHHurtadoProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     voiceParamsInit = false;
     fxDelayL.prepare(sampleRate); fxDelayR.prepare(sampleRate);
     fxReverbL.prepare(sampleRate, 1.0f);
+    roomL.prepare(sampleRate, 0.42f);   // sala corta de mezcla
+    roomR.prepare(sampleRate, 0.45f);
+    dynEq.prepare(sampleRate);
+    smoother.prepare(sampleRate);
     fxReverbR.prepare(sampleRate, 1.027f); // reverb descorrelacionada = anchura
     blendDelay = (int) std::round(232.0 * sampleRate / 48000.0); // onset medido +229
     blendBuf.assign((size_t) std::round(1024.0 * sampleRate / 48000.0) + 1, 0.0f);
@@ -446,6 +469,21 @@ void JHHurtadoProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
     p.denoise = get("denoise");
     const int nullMode = (int) std::round(get("nullMode"));
     const int nullAdj = (int) std::round(get("nullAdj"));
+    const float roomMix = get("roomMix");
+    const float sootheAmt = get("sootheAmt"), sootheDepth = get("sootheDepth"),
+                sootheMix = get("sootheMix");
+    jh::DynEqBand dynBands[6];
+    for (int i = 0; i < 6; i++)
+    {
+        String b = "dyn" + String(i);
+        dynBands[i].freq = get((b+"Freq").toRawUTF8());
+        dynBands[i].gainDb = get((b+"Gain").toRawUTF8());
+        dynBands[i].q = get((b+"Q").toRawUTF8());
+        dynBands[i].type = (int) std::round(get((b+"Type").toRawUTF8()));
+        dynBands[i].threshDb = get((b+"Thresh").toRawUTF8());
+        dynBands[i].rangeDb = get((b+"Range").toRawUTF8());
+    }
+    float sootheRedNow[12] = {}, dynGainNow[6] = {};
     {
         ScopedLock lock(irLock);
         rebuildIRs(p.cabMode);
@@ -523,6 +561,11 @@ void JHHurtadoProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
             // el hiss que entra con la nota ya no lo amplifica el ampli.
             inL = denoiseL.process(inL, p.denoise);
             inR = inCh > 1 ? denoiseR.process(inR, p.denoise) : inL;
+            // Limpieza de resonancias EN LA DI, antes del amplificador:
+            // la guitarra entra limpia y la distorsion no amplifica
+            // resonancias ni dureza de la DI.
+            smoother.process(inL, inR, sootheAmt, sootheDepth, sootheMix,
+                             sootheRedNow);
             inLBuf[(size_t) i] = inL; inRBuf[(size_t) i] = inR;
             keyBuf[(size_t) i] = std::abs(inL) > std::abs(inR) ? inL : inR;
             monoBuf[(size_t) i] = inCh > 1 ? 0.5f * (inL + inR) : inL;
@@ -618,6 +661,11 @@ void JHHurtadoProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
                     outL += delayed * g; outR += delayed * g;
                 }
             }
+            // EQ dinamico post-cabina (esculpir) + sala de mezcla
+            // compartida en paralelo, antes de delay/reverb.
+            dynEq.process(outL, outR, dynBands, dynGainNow);
+            roomL.mix = roomMix * 0.55f; roomR.mix = roomMix * 0.55f;
+            outL = roomL.process(outL); outR = roomR.process(outR);
             outL = fxReverbL.process(fxDelayL.process(outL));
             outR = fxReverbR.process(fxDelayR.process(outR));
             // Rampa anti-click al cambiar de ampli/captura
@@ -699,9 +747,115 @@ void JHHurtadoProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
                 nullCorr.store((float) jlimit(-1.0, 1.0, blkSLR / denom));
         }
     }
+    for (int i = 0; i < 12; i++) sootheRed[i].store(sootheRedNow[i]);
+    for (int i = 0; i < 6; i++) dynGain[i].store(dynGainNow[i]);
     inLevel.store(inPeak);
     outLevel.store(outPeak);
     if ((tunerCounter += n) >= 2048) { tunerCounter = 0; tunerHz.store((float) tuner.estimateHz()); }
+}
+
+// Aleatorio inteligente de IR/cabinets: analiza los impulsos de las
+// carpetas tipicas (Documentos, Descargas, Escritorio, Musica) y elige
+// al azar un par A/B que encaje: sin silencios ni clips, duracion sana,
+// nivel RMS parecido y espectro complementario (uno con cuerpo/graves,
+// otro con brillo/presencia). Si no hay impulsos en el PC, usa la pareja
+// de fabrica V30 + Greenback. Cada pulsacion, una combinacion nueva.
+String JHHurtadoProcessor::pickRandomIRPair()
+{
+    struct Cand { File file; double rmsDb, low, high, durMs, peak; };
+    Array<File> files;
+    auto roots = { File::getSpecialLocation(File::userDocumentsDirectory),
+                   File::getSpecialLocation(File::userHomeDirectory).getChildFile("Downloads"),
+                   File::getSpecialLocation(File::userDesktopDirectory),
+                   File::getSpecialLocation(File::userMusicDirectory) };
+    for (auto& root : roots)
+        if (root.isDirectory())
+            root.findChildFiles(files, File::findFiles, true,
+                                "*.wav;*.aif;*.flac");
+    // barajar y analizar un maximo razonable (no bloquear la ventana)
+    Random rng(Time::currentTimeMillis());
+    for (int i = files.size() - 1; i > 0; i--)
+        files.swap(i, rng.nextInt(i + 1));
+    std::vector<Cand> cands;
+    AudioFormatManager fm; fm.registerBasicFormats();
+    int analysed = 0;
+    for (auto& f : files)
+    {
+        if (analysed >= 70 || cands.size() >= 40) break;
+        if (f.getSize() > 8 * 1024 * 1024) continue; // un IR no pesa eso
+        std::unique_ptr<AudioFormatReader> r(fm.createReaderFor(f));
+        if (!r || r->sampleRate < 8000) continue;
+        double durMs = 1000.0 * (double) r->lengthInSamples / r->sampleRate;
+        if (durMs < 15.0 || durMs > 600.0) continue; // ni click ni cancion
+        analysed++;
+        int len = (int) std::min<long long>(r->lengthInSamples, 8192);
+        AudioBuffer<float> buf((int) r->numChannels, len);
+        r->read(&buf, 0, len, 0, true, true);
+        double sum2 = 0; float peak = 0; int clipped = 0;
+        std::vector<std::complex<float>> fft(8192);
+        for (int i = 0; i < len; i++)
+        {
+            float v = 0;
+            for (int ch = 0; ch < buf.getNumChannels(); ch++)
+                v += buf.getSample(ch, i) / (float) buf.getNumChannels();
+            sum2 += (double) v * v;
+            peak = jmax(peak, std::abs(v));
+            if (std::abs(v) > 0.999f) clipped++;
+            fft[(size_t) i] = v;
+        }
+        double rms = std::sqrt(sum2 / jmax(1, len));
+        if (rms < 0.002 || peak <= 0.0f) continue;          // silencio
+        if (clipped > len / 50) continue;                   // clip duro
+        jh::fft(fft, false);
+        double low = 0, high = 0, total = 0;
+        for (int i = 1; i < 4096; i++)
+        {
+            double freq = i * r->sampleRate / 8192.0;
+            double mag = std::abs(fft[(size_t) i]);
+            total += mag;
+            if (freq >= 60 && freq < 300) low += mag;
+            if (freq >= 2500 && freq < 9000) high += mag;
+        }
+        if (total <= 0) continue;
+        cands.push_back({ f, 20.0 * std::log10(rms + 1e-9),
+                          low / total, high / total, durMs, peak });
+    }
+    if (cands.size() < 2)
+    {
+        loadFactoryIRs();
+        return "Aleatorio: pareja de fabrica 4x12 V30 (cuerpo) + "
+               "4x12 Greenback (brillo). No encontre impulsos en tu PC: "
+               "usa Mi PC para escanear o anade una carpeta.";
+    }
+    // Puntuar parejas: complementarias y de nivel parecido
+    struct Pair { int a, b; double score; };
+    std::vector<Pair> pairs;
+    for (int i = 0; i < (int) cands.size(); i++)
+        for (int j = 0; j < (int) cands.size(); j++)
+        {
+            if (i == j) continue;
+            auto& A = cands[(size_t) i]; auto& B = cands[(size_t) j];
+            double score = 0;
+            score += (A.low - B.low) * 2.0;        // A con cuerpo
+            score += (B.high - A.high) * 2.0;      // B con brillo
+            score -= std::abs(A.rmsDb - B.rmsDb) * 0.08; // nivel parecido
+            score -= std::abs(A.durMs - B.durMs) / 600.0;
+            pairs.push_back({ i, j, score });
+        }
+    std::sort(pairs.begin(), pairs.end(),
+              [](const Pair& x, const Pair& y) { return x.score > y.score; });
+    int top = jmin((int) pairs.size(), 12);
+    auto chosen = pairs[(size_t) rng.nextInt(top)]; // azar entre las buenas
+    auto& A = cands[(size_t) chosen.a];
+    auto& B = cands[(size_t) chosen.b];
+    if (!loadIRFile(0, A.file) || !loadIRFile(1, B.file))
+    {
+        loadFactoryIRs();
+        return "Aleatorio: pareja de fabrica (no pude cargar la elegida).";
+    }
+    return "Aleatorio inteligente: A cuerpo = " + A.file.getFileName()
+         + "  |  B brillo = " + B.file.getFileName()
+         + "  (mezcla A/B al 50%, ajustala a oido)";
 }
 
 const std::vector<JHHurtadoProcessor::Preset>& JHHurtadoProcessor::factoryPresets()

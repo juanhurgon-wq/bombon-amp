@@ -2,16 +2,21 @@
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "LibraryBrowser.h"
+#include "DynEqView.h"
 
 // Look propio: knobs metalicos sobre cabezal oscuro (sin assets de terceros)
 class JHLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     JHLookAndFeel();
-    juce::Colour accent { 0xffff9f2e };
+    juce::Colour accent { 0xff8be000 };
     void drawRotarySlider(juce::Graphics&, int x, int y, int w, int h,
                           float sliderPos, float startAngle, float endAngle,
                           juce::Slider&) override;
+    void drawButtonBackground(juce::Graphics&, juce::Button&,
+                              const juce::Colour&, bool, bool) override;
+    void drawComboBox(juce::Graphics&, int, int, bool, int, int, int, int,
+                      juce::ComboBox&) override;
 };
 
 class SpectrumView : public juce::Component, private juce::Timer
@@ -52,9 +57,12 @@ private:
     juce::Slider nullAdj; juce::Label nullAdjL, nullLabel;
     struct Skin { juce::Colour bg, panel, header, text, muted, accent; };
     Skin skin() const;
-    juce::TextButton irBtn[2], irOnBtn, toneBtn, namBtn, aiBtn, pcBtn;
+    juce::TextButton irBtn[2], irOnBtn, toneBtn, namBtn, aiBtn, pcBtn, randomBtn, dynEqBtn;
+    DynEqView dynEqView;
+    juce::Slider room; juce::Label roomL, randomLabel;
     LibraryBrowser library;
-    juce::Label irLabel[2], tunerLabel, titleLabel;
+    juce::Label irLabel[2], tunerLabel, titleLabel, subtitleLabel;
+    juce::Image logoImage;
     SpectrumView spectrum;
     std::unique_ptr<juce::FileChooser> chooser;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(JHHurtadoEditor)

@@ -65,6 +65,13 @@ public:
     // correlacion L/R de la salida. Los lee la GUI.
     std::atomic<float> nullResidDb { -120.0f }, nullRatioDb { -120.0f },
                        nullGainDb { 0.0f }, nullCorr { 1.0f };
+    // Aleatorio inteligente: elige un par IR A/B que encaje (ver .cpp).
+    // Devuelve mensaje para la GUI con los nombres elegidos.
+    juce::String pickRandomIRPair();
+    // Curvas para la GUI: reduccion del suavizador DI (12 bandas) y
+    // ganancia dinamica del EQ (6 bandas), en dB.
+    std::atomic<float> sootheRed[12] {};
+    std::atomic<float> dynGain[6] {};
 
     struct Preset { const char* name; std::map<juce::String, float> values; };
     static const std::vector<Preset>& factoryPresets();
@@ -77,6 +84,9 @@ private:
     // multiplican el ruido por voz.
     jh::AmpChannel voices[4];
     jh::Delay fxDelayL, fxDelayR;
+    jh::Reverb roomL, roomR;          // sala de mezcla (cola corta compartida)
+    jh::DynEq dynEq;                  // EQ dinamico post-cabina
+    jh::ResonanceSmoother smoother;   // limpieza de resonancias EN LA DI
     jh::Reverb fxReverbL, fxReverbR;
     jh::Params lastVoiceParams[4]; bool voiceParamsInit = false;
     // Blend limpio en paralelo, retardado la latencia del ampli para que

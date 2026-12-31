@@ -93,8 +93,8 @@ void LibraryBrowser::showTab(int t)
 
 void LibraryBrowser::paint(Graphics& g)
 {
-    g.fillAll(Colour(0xff1b1b1d));
-    g.setColour(Colour(0xffff9f2e));
+    g.fillAll(Colour(0xff0a0c0a));
+    g.setColour(Colour(0xff8be000));
     g.fillRect(0, 0, getWidth(), 2);
     g.setColour(Colours::white);
     g.setFont(Font(FontOptions(20.0f, Font::bold)));
@@ -309,16 +309,16 @@ int LibraryBrowser::getNumRows()
 
 void LibraryBrowser::paintListBoxItem(int row, Graphics& g, int w, int h, bool selected)
 {
-    if (selected) { g.setColour(Colour(0xff3a2c1c)); g.fillAll(); }
+    if (selected) { g.setColour(Colour(0xff243312)); g.fillAll(); }
     g.setFont(Font(FontOptions(14.0f)));
     if (tab == 0 && row < (int) shown.size())
     {
         auto& e = shown[(size_t) row];
-        g.setColour(e.kind == 0 ? Colour(0xffffc37a) : Colour(0xff7ee787));
+        g.setColour(e.kind == 0 ? Colour(0xffb7e26b) : Colour(0xff7ee787));
         g.drawText(e.kind == 0 ? "IR" : "NAM", 8, 0, 44, h, Justification::centredLeft);
         g.setColour(Colours::white);
         g.drawText(e.file.getFileName(), 56, 0, w / 2, h, Justification::centredLeft, true);
-        g.setColour(Colour(0xffa49c90));
+        g.setColour(Colour(0xff8a9782));
         g.setFont(Font(FontOptions(11.0f)));
         g.drawText(e.file.getParentDirectory().getFullPathName(),
                    56 + w / 2, 0, w / 2 - 64, h, Justification::centredLeft, true);
@@ -326,11 +326,11 @@ void LibraryBrowser::paintListBoxItem(int row, Graphics& g, int w, int h, bool s
     else if (tab == 1 && row < (int) tones.size())
     {
         auto& t = tones[(size_t) row];
-        g.setColour(t.format == "ir" ? Colour(0xffffc37a) : Colour(0xff7ee787));
+        g.setColour(t.format == "ir" ? Colour(0xffb7e26b) : Colour(0xff7ee787));
         g.drawText(t.format.toUpperCase(), 8, 0, 44, h, Justification::centredLeft);
         g.setColour(Colours::white);
         g.drawText(t.title, 56, 0, w - 320, h, Justification::centredLeft, true);
-        g.setColour(Colour(0xffa49c90));
+        g.setColour(Colour(0xff8a9782));
         g.setFont(Font(FontOptions(11.0f)));
         g.drawText(t.gear + "  ·  " + t.creator, w - 260, 0, 252, h,
                    Justification::centredLeft, true);

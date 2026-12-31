@@ -3,55 +3,112 @@ using namespace juce;
 
 JHLookAndFeel::JHLookAndFeel()
 {
-    setColour(Slider::textBoxTextColourId, Colours::white);
-    setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-    setColour(Label::textColourId, Colour(0xffe8e2d6));
-    setColour(ComboBox::backgroundColourId, Colour(0xff2a2622));
-    setColour(ComboBox::textColourId, Colours::white);
-    setColour(TextButton::buttonColourId, Colour(0xff3a332c));
-    setColour(TextButton::textColourOffId, Colours::white);
+    setColour(Slider::textBoxTextColourId, Colour(0xffcfe8a8));
+    setColour(Slider::textBoxBackgroundColourId, Colour(0xff0e110e));
+    setColour(Slider::textBoxOutlineColourId, Colour(0xff2c332a));
+    setColour(Label::textColourId, Colour(0xffe9f0e2));
+    setColour(ComboBox::backgroundColourId, Colour(0xff171b16));
+    setColour(ComboBox::textColourId, Colour(0xffe9f0e2));
+    setColour(ComboBox::outlineColourId, Colour(0xff39422f));
+    setColour(ComboBox::arrowColourId, Colour(0xff8be000));
+    setColour(TextButton::buttonColourId, Colour(0xff1c211a));
+    setColour(TextButton::buttonOnColourId, Colour(0xff3d5a12));
+    setColour(TextButton::textColourOffId, Colour(0xffe9f0e2));
+    setColour(TextButton::textColourOnId, Colours::white);
+    setColour(PopupMenu::backgroundColourId, Colour(0xff141814));
+    setColour(PopupMenu::textColourId, Colour(0xffe9f0e2));
+    setColour(PopupMenu::highlightedBackgroundColourId, Colour(0xff3d5a12));
+    setColour(Slider::thumbColourId, Colour(0xff8be000));
+    setColour(Slider::trackColourId, Colour(0xff39422f));
+    setColour(Slider::backgroundColourId, Colour(0xff1c211a));
 }
 
 void JHLookAndFeel::drawRotarySlider(Graphics& g, int x, int y, int w, int h,
                                          float pos, float start, float end, Slider&)
 {
-    auto bounds = Rectangle<float>((float)x, (float)y, (float)w, (float)h).reduced(6.0f);
+    auto bounds = Rectangle<float>((float)x, (float)y, (float)w, (float)h).reduced(7.0f);
     float radius = jmin(bounds.getWidth(), bounds.getHeight()) / 2.0f;
     auto centre = bounds.getCentre();
     float angle = start + pos * (end - start);
-    // arco de recorrido
+    // marcas de recorrido
+    for (int i = 0; i <= 10; i++)
+    {
+        float a = start + (end - start) * (float)i / 10.0f;
+        Point<float> p1(centre.x + (radius + 1.0f) * std::sin(a),
+                        centre.y - (radius + 1.0f) * std::cos(a));
+        Point<float> p2(centre.x + (radius + 4.0f) * std::sin(a),
+                        centre.y - (radius + 4.0f) * std::cos(a));
+        g.setColour(i == 5 ? Colour(0xff8a9782) : Colour(0xff454f40));
+        g.drawLine(p1.x, p1.y, p2.x, p2.y, 1.2f);
+    }
     Path arc;
-    arc.addCentredArc(centre.x, centre.y, radius, radius, 0, start, end, true);
-    g.setColour(Colour(0xff554c42));
-    g.strokePath(arc, PathStrokeType(3.0f));
+    arc.addCentredArc(centre.x, centre.y, radius - 3.0f, radius - 3.0f, 0, start, end, true);
+    g.setColour(Colour(0xff2c332a));
+    g.strokePath(arc, PathStrokeType(3.5f, PathStrokeType::curved, PathStrokeType::rounded));
     Path arcOn;
-    arcOn.addCentredArc(centre.x, centre.y, radius, radius, 0, start, angle, true);
+    arcOn.addCentredArc(centre.x, centre.y, radius - 3.0f, radius - 3.0f, 0, start, angle, true);
     g.setColour(accent);
-    g.strokePath(arcOn, PathStrokeType(3.0f));
-    // cuerpo del knob
-    auto knob = Rectangle<float>(centre.x - radius * 0.78f, centre.y - radius * 0.78f,
-                                 radius * 1.56f, radius * 1.56f);
-    ColourGradient grad(Colour(0xff4a423a), knob.getX(), knob.getY(),
-                        Colour(0xff1c1916), knob.getRight(), knob.getBottom(), false);
+    g.strokePath(arcOn, PathStrokeType(3.5f, PathStrokeType::curved, PathStrokeType::rounded));
+    // cuerpo metalico con luz cenital
+    auto knob = Rectangle<float>(centre.x - radius * 0.72f, centre.y - radius * 0.72f,
+                                 radius * 1.44f, radius * 1.44f);
+    ColourGradient grad(Colour(0xff565e52), knob.getCentreX(), knob.getY(),
+                        Colour(0xff141713), knob.getCentreX(), knob.getBottom(), false);
     g.setGradientFill(grad);
     g.fillEllipse(knob);
-    g.setColour(Colour(0xff0d0b0a));
+    g.setColour(Colour(0xff050605));
     g.drawEllipse(knob, 1.5f);
-    // marca
-    Point<float> p1(centre.x + radius * 0.45f * std::sin(angle),
-                    centre.y - radius * 0.45f * std::cos(angle));
-    Point<float> p2(centre.x + radius * 0.72f * std::sin(angle),
-                    centre.y - radius * 0.72f * std::cos(angle));
-    g.setColour(Colours::white);
-    g.drawLine(p1.x, p1.y, p2.x, p2.y, 3.0f);
+    g.setColour(Colour(0x33ffffff));
+    g.drawEllipse(knob.reduced(2.0f), 1.0f);
+    // puntero luminoso
+    Point<float> p1(centre.x + radius * 0.34f * std::sin(angle),
+                    centre.y - radius * 0.34f * std::cos(angle));
+    Point<float> p2(centre.x + radius * 0.64f * std::sin(angle),
+                    centre.y - radius * 0.64f * std::cos(angle));
+    g.setColour(accent.brighter(0.4f));
+    g.drawLine(p1.x, p1.y, p2.x, p2.y, 3.2f);
+}
+
+void JHLookAndFeel::drawButtonBackground(Graphics& g, Button& b,
+                                         const Colour&, bool highlighted, bool down)
+{
+    auto r = b.getLocalBounds().toFloat().reduced(0.5f);
+    Colour base = b.getToggleState() ? Colour(0xff3d5a12) : Colour(0xff1c211a);
+    if (down) base = base.darker(0.25f);
+    else if (highlighted) base = base.brighter(0.18f);
+    ColourGradient grad(base.brighter(0.22f), r.getCentreX(), r.getY(),
+                        base.darker(0.2f), r.getCentreX(), r.getBottom(), false);
+    g.setGradientFill(grad);
+    g.fillRoundedRectangle(r, 6.0f);
+    g.setColour(b.getToggleState() ? accent : Colour(0xff39422f));
+    g.drawRoundedRectangle(r, 6.0f, 1.0f);
+}
+
+void JHLookAndFeel::drawComboBox(Graphics& g, int w, int h, bool,
+                                 int, int, int, int, ComboBox& box)
+{
+    auto r = Rectangle<float>(0, 0, (float)w, (float)h).reduced(0.5f);
+    ColourGradient grad(Colour(0xff20261e), r.getCentreX(), r.getY(),
+                        Colour(0xff12160f), r.getCentreX(), r.getBottom(), false);
+    g.setGradientFill(grad);
+    g.fillRoundedRectangle(r, 6.0f);
+    g.setColour(box.hasKeyboardFocus(false) ? accent : Colour(0xff39422f));
+    g.drawRoundedRectangle(r, 6.0f, 1.0f);
+    auto arrow = Rectangle<float>((float)w - 22.0f, 0, 16.0f, (float)h);
+    Path tri;
+    tri.addTriangle(arrow.getCentreX() - 5.0f, arrow.getCentreY() - 3.0f,
+                    arrow.getCentreX() + 5.0f, arrow.getCentreY() - 3.0f,
+                    arrow.getCentreX(), arrow.getCentreY() + 4.0f);
+    g.setColour(accent);
+    g.fillPath(tri);
 }
 
 void SpectrumView::paint(Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    g.setColour(Colour(0xff141210));
+    g.setColour(Colour(0xff0c100c));
     g.fillRoundedRectangle(r, 6.0f);
-    g.setColour(Colour(0xff3a332c));
+    g.setColour(Colour(0xff39422f));
     g.drawRoundedRectangle(r, 6.0f, 1.0f);
     // rejilla de frecuencias (log)
     g.setFont(10.0f);
@@ -60,9 +117,9 @@ void SpectrumView::paint(Graphics& g)
     {
         float x = r.getX() + r.getWidth() *
             (float)(std::log(f / 40.0) / std::log(16000.0 / 40.0));
-        g.setColour(Colour(0xff2c2721));
+        g.setColour(Colour(0xff1e261c));
         g.drawVerticalLine((int)x, r.getY(), r.getBottom());
-        g.setColour(Colour(0xff9a8f7d));
+        g.setColour(Colour(0xff8a9782));
         g.drawText(f >= 1000 ? String(f / 1000, 0) + "k" : String((int)f),
                    (int)x - 14, (int)r.getBottom() - 14, 28, 12,
                    Justification::centred);
@@ -81,7 +138,7 @@ void SpectrumView::paint(Graphics& g)
         if (path.isEmpty()) path.startNewSubPath(x, y);
         else path.lineTo(x, y);
     }
-    g.setColour(Colour(0xffff9f2e));
+    g.setColour(Colour(0xff8be000));
     g.strokePath(path, PathStrokeType(1.6f));
 }
 
@@ -91,21 +148,28 @@ JHHurtadoEditor::Skin JHHurtadoEditor::skin() const
         case 1: return { Colour(0xfff2efe9), Colour(0xffffffff), Colour(0xffe4ded2), Colour(0xff22201c), Colour(0xff6b655a), Colour(0xffc96a12) };
         case 2: return { Colour(0xff161a20), Colour(0xff1e242e), Colour(0xff11151b), Colour(0xffe8edf2), Colour(0xff93a1b3), Colour(0xff5aa7d6) };
         case 3: return { Colour(0xff201416), Colour(0xff2a1a1e), Colour(0xff170e10), Colour(0xfff3e7e4), Colour(0xffb08d8d), Colour(0xffd6544e) };
-        default: return { Colour(0xff1b1b1d), Colour(0xff242426), Colour(0xff121213), Colour(0xfff0ede8), Colour(0xffa49c90), Colour(0xffff9f2e) };
+        default: return { Colour(0xff0a0c0a), Colour(0xff141814), Colour(0xff050605), Colour(0xffe9f0e2), Colour(0xff8a9782), Colour(0xff8be000) };
     }
 }
 JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
-    : AudioProcessorEditor(&p), proc(p), spectrum(p), library(p)
+    : AudioProcessorEditor(&p), proc(p), spectrum(p), library(p), dynEqView(p)
 {
     setLookAndFeel(&lnf);
     setSize(1120, 700);
     setResizable(true, true);
     setResizeLimits(900, 560, 1600, 1000);
 
+    logoImage = ImageCache::getFromMemory(BinaryData::logo_jpg,
+                                          BinaryData::logo_jpgSize);
     titleLabel.setText("JH HURTADO", dontSendNotification);
     titleLabel.setFont(Font(FontOptions(30.0f, Font::bold)));
-    titleLabel.setColour(Label::textColourId, Colour(0xffffc37a));
+    titleLabel.setColour(Label::textColourId, Colour(0xffe9f0e2));
     addAndMakeVisible(titleLabel);
+    subtitleLabel.setText("AMPLIFICADOR VIRTUAL  -  CAPTURAS REALES  -  QUAD EN FASE",
+                          dontSendNotification);
+    subtitleLabel.setFont(Font(FontOptions(11.0f, Font::bold)));
+    subtitleLabel.setColour(Label::textColourId, Colour(0xff8be000));
+    addAndMakeVisible(subtitleLabel);
 
     presetBox.addItem("Presets...", 1);
     int id = 2;
@@ -126,14 +190,14 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
                 param->convertTo0to1((float)(channelBox.getSelectedId() - 1)));
     };
     addAndMakeVisible(channelBox);
-    skinBox.addItemList({"Grafito","Claro","Acero","Burdeos"}, 1);
+    skinBox.addItemList({"Metal negro","Claro","Acero","Burdeos"}, 1);
     skinBox.setSelectedId(proc.skinIndex + 1, dontSendNotification);
     skinBox.onChange = [this] { proc.skinIndex = skinBox.getSelectedId() - 1;
         lnf.accent = skin().accent; lnf.setColour(Label::textColourId, skin().text);
-        titleLabel.setColour(Label::textColourId, skin().accent);
+        subtitleLabel.setColour(Label::textColourId, skin().accent);
         setLookAndFeel(nullptr); setLookAndFeel(&lnf); repaint(); };
     lnf.accent = skin().accent; lnf.setColour(Label::textColourId, skin().text);
-    titleLabel.setColour(Label::textColourId, skin().accent);
+    subtitleLabel.setColour(Label::textColourId, skin().accent);
     addAndMakeVisible(skinBox);
     distBox.addItemList({"Dist: Valvula","Dist: Diodo","Dist: Fuzz","Dist: Moderno"}, 1);
     distBox.setSelectedId(1, dontSendNotification);
@@ -153,7 +217,7 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
     addKnob(mid, midL, "Medios", "mid");
     addKnob(treble, trebleL, "Agudos", "treble");
     addKnob(presence, presenceL, "Presencia", "presence");
-    addKnob(irBlend, irBlendL, "Mezcla IR", "irBlend");
+    addKnob(irBlend, irBlendL, "Mezcla A/B", "irBlend");
     addKnob(delayMix, delayL, "Delay", "delayMix");
     addKnob(reverb, reverbL, "Reverb", "reverb");
     addKnob(boost, boostL, "Chute", "boost");
@@ -270,6 +334,29 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
     addAndMakeVisible(pcBtn);
     library.onClose = [this] { library.setVisible(false); };
     addChildComponent(library);
+    // Aleatorio inteligente + EQ dinamico/suavizador + sala de mezcla
+    randomBtn.setButtonText("Aleatorio inteligente");
+    randomBtn.onClick = [this] {
+        randomLabel.setText(proc.pickRandomIRPair(), dontSendNotification);
+        irLabel[0].setText(proc.irName[0], dontSendNotification);
+        irLabel[1].setText(proc.irName[1], dontSendNotification);
+        auto setP = [this](const char* id, float v) {
+            if (auto* par = proc.apvts.getParameter(id))
+                par->setValueNotifyingHost(par->convertTo0to1(v));
+        };
+        setP("cabMode", 1.0f); setP("irOn", 1.0f); setP("irBlend", 0.5f);
+        cabBox.setSelectedId(2, dontSendNotification);
+    };
+    addAndMakeVisible(randomBtn);
+    randomLabel.setFont(Font(FontOptions(12.0f)));
+    addAndMakeVisible(randomLabel);
+    dynEqBtn.setButtonText("EQ dinamico + Suavizador DI");
+    dynEqBtn.onClick = [this] { dynEqView.setVisible(true);
+                                dynEqView.toFront(false); };
+    addAndMakeVisible(dynEqBtn);
+    dynEqView.onClose = [this] { dynEqView.setVisible(false); };
+    addChildComponent(dynEqView);
+    addKnob(room, roomL, "Sala", "roomMix");
     namBtn.setButtonText("Captura .nam...");
     namBtn.onClick = [this] {
         chooser = std::make_unique<FileChooser>("Elige captura .nam de Tone3000",
@@ -336,12 +423,15 @@ void JHHurtadoEditor::addKnob(Slider& s, Label& l, const String& name,
 {
     s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag);
     s.setTextBoxStyle(Slider::TextBoxBelow, false, 64, 16);
+    s.setNumDecimalPlacesToDisplay(2);
     addAndMakeVisible(s);
     l.setText(name, dontSendNotification);
     l.setJustificationType(Justification::centred);
     l.setFont(Font(FontOptions(13.0f, Font::bold)));
     addAndMakeVisible(l);
     attachments.push_back(std::make_unique<Attachment>(proc.apvts, paramId, s));
+    s.textFromValueFunction = [](double v) { return String(v, 2); };
+    s.updateText();
 }
 
 void JHHurtadoEditor::timerCallback()
@@ -422,44 +512,59 @@ void JHHurtadoEditor::paint(Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
     auto sk = skin();
-    g.setColour(sk.bg); g.fillAll();
+    // fondo con degradado sobrio
+    ColourGradient bg(sk.bg.brighter(0.12f), r.getCentreX(), 0,
+                      sk.bg.darker(0.3f), r.getCentreX(), r.getBottom(), false);
+    g.setGradientFill(bg); g.fillAll();
+    // cabecera negra con el logotipo metalero de Juan
     g.setColour(sk.header);
-    g.fillRect(0.0f, 0.0f, r.getWidth(), 64.0f);
+    g.fillRect(0.0f, 0.0f, r.getWidth(), 88.0f);
+    if (logoImage.isValid())
+    {
+        auto logoBox = Rectangle<float>(6.0f, 2.0f, 84.0f, 84.0f);
+        g.saveState();
+        Path clip; clip.addRoundedRectangle(logoBox, 10.0f);
+        g.reduceClipRegion(clip);
+        g.drawImage(logoImage, logoBox, RectanglePlacement::centred);
+        g.restoreState();
+        g.setColour(sk.accent.withAlpha(0.55f));
+        g.drawRoundedRectangle(logoBox, 10.0f, 1.0f);
+    }
     g.setColour(sk.accent);
-    g.fillRect(0.0f, 64.0f, r.getWidth(), 2.0f);
-    // logotipo JH en la esquina (vector, sin assets)
-    auto logo = Rectangle<float>(12.0f, 10.0f, 44.0f, 44.0f);
-    g.setColour(sk.accent); g.fillRoundedRectangle(logo, 8.0f);
-    g.setColour(sk.header); g.setFont(Font(FontOptions(20.0f, Font::bold)));
-    g.drawText("JH", logo, Justification::centred);
+    g.fillRect(0.0f, 88.0f, r.getWidth(), 2.0f);
     // paneles de seccion
     auto panel = [&](Rectangle<float> b, const String& title) {
-        g.setColour(sk.panel);
-        g.fillRoundedRectangle(b, 8.0f);
-        g.setColour(Colour(0xff3a332c));
-        g.drawRoundedRectangle(b, 8.0f, 1.0f);
+        ColourGradient pg(sk.panel.brighter(0.10f), b.getCentreX(), b.getY(),
+                          sk.panel.darker(0.15f), b.getCentreX(), b.getBottom(), false);
+        g.setGradientFill(pg);
+        g.fillRoundedRectangle(b, 10.0f);
+        g.setColour(Colour(0xff39422f));
+        g.drawRoundedRectangle(b, 10.0f, 1.0f);
+        g.setColour(sk.accent);
+        g.fillRoundedRectangle(Rectangle<float>(b.getX() + 10, b.getY() + 9, 18, 3), 1.5f);
         g.setColour(sk.muted);
         g.setFont(Font(FontOptions(12.0f, Font::bold)));
-        g.drawText(title, b.withHeight(20).translated(10, 4),
+        g.drawText(title, b.withHeight(20).translated(34, 3),
                    Justification::centredLeft);
     };
     float w = r.getWidth(), h = r.getHeight();
-    panel({12, 76, w * 0.46f, 210}, "AMPLIFICADOR");
-    panel({w * 0.48f, 76, w * 0.50f, 210}, "FRECUENCIAS (EQ + ESPECTRO)");
-    panel({12, 296, w * 0.46f, 150}, "CABINA - DOBLE IR PROPORCIONAL");
-    panel({w * 0.48f, 296, w * 0.50f, 150}, "EFECTOS Y SALIDA");
-    panel({12, 456, w - 24, h - 468}, "AFINADOR + PRUEBA NULL / FASE");
+    panel({12, 100, w * 0.46f, 200}, "AMPLIFICADOR");
+    panel({w * 0.48f, 100, w * 0.50f, 200}, "FRECUENCIAS (EQ + ESPECTRO)");
+    panel({12, 310, w * 0.46f, 168}, "CABINA - DOBLE IR PROPORCIONAL");
+    panel({w * 0.48f, 310, w * 0.50f, 168}, "EFECTOS Y SALIDA");
+    panel({12, 488, w - 24, h - 500}, "AFINADOR + PRUEBA NULL / FASE");
 }
 
 void JHHurtadoEditor::resized()
 {
     auto r = getLocalBounds();
     float w = (float) r.getWidth();
-    titleLabel.setBounds(64, 10, 260, 44);
-    distBox.setBounds(336, 16, juce::jmax(110, (int)(w - 520) - 346), 32);
-    skinBox.setBounds((int)(w - 520), 16, 130, 32);
-    presetBox.setBounds((int)(w - 380), 16, 180, 32);
-    channelBox.setBounds((int)(w - 190), 16, 174, 32);
+    titleLabel.setBounds(98, 12, 300, 40);
+    subtitleLabel.setBounds(100, 52, 420, 18);
+    distBox.setBounds(430, 26, juce::jmax(100, (int)(w - 520) - 440), 34);
+    skinBox.setBounds((int)(w - 520), 26, 130, 34);
+    presetBox.setBounds((int)(w - 380), 26, 180, 34);
+    channelBox.setBounds((int)(w - 190), 26, 174, 34);
 
     auto knobRow = [&](std::initializer_list<std::pair<Slider*, Label*>> items,
                        int x, int y, int width) {
@@ -475,36 +580,40 @@ void JHHurtadoEditor::resized()
     };
     int ampW = (int)(w * 0.46f) - 24;
     knobRow({{&input,&inputL},{&gate,&gateL},{&pedal,&pedalL},
-             {&drive,&driveL},{&palm,&palmL},{&neural,&neuralL}}, 24, 100, ampW);
+             {&drive,&driveL},{&palm,&palmL},{&neural,&neuralL}}, 24, 124, ampW);
     knobRow({{&bass,&bassL},{&mid,&midL},{&treble,&trebleL},
-             {&presence,&presenceL},{&chug,&chugL},{&damping,&dampingL}}, 24, 186, ampW);
+             {&presence,&presenceL},{&chug,&chugL},{&damping,&dampingL}}, 24, 210, ampW);
 
     int eqX = (int)(w * 0.48f) + 12;
     int eqW = (int)(w * 0.50f) - 24;
-    spectrum.setBounds(eqX, 100, eqW, 92);
+    spectrum.setBounds(eqX, 124, eqW, 84);
     for (int i = 0; i < 7; i++)
-        eqSliders[i].setBounds(eqX + i * (eqW / 7) + 8, 198, eqW / 7 - 16, 80);
+        eqSliders[i].setBounds(eqX + i * (eqW / 7) + 8, 214, eqW / 7 - 16, 80);
 
-    irBtn[0].setBounds(24, 330, 150, 30);
-    irLabel[0].setBounds(182, 330, 220, 30);
-    irBtn[1].setBounds(24, 368, 150, 30);
-    irLabel[1].setBounds(182, 368, 220, 30);
-    irBlend.setBounds(24, 398, 90, 44);
-    irBlendL.setBounds(118, 410, 90, 18);
-    irOnBtn.setBounds(416, 330, 88, 30);
-    guitarsBox.setBounds(214, 398, 196, 30);
-    ampBox.setBounds((int)(w * 0.46f) - 204, 80, 204, 24);
-    cabBox.setBounds((int)(w * 0.46f) - 204, 300, 204, 24);
-    namIn.setBounds(416, 392, 44, 40);
-    namInL.setBounds(404, 432, 68, 14);
-    namOut.setBounds(468, 392, 44, 40);
-    namOutL.setBounds(456, 432, 68, 14);
+    irBtn[0].setBounds(24, 344, 150, 30);
+    irLabel[0].setBounds(182, 344, 220, 30);
+    irBtn[1].setBounds(24, 380, 150, 30);
+    irLabel[1].setBounds(182, 380, 220, 30);
+    irBlend.setBounds(24, 400, 70, 52);
+    irBlendL.setBounds(14, 458, 90, 16);
+    irOnBtn.setBounds(416, 344, 88, 30);
+    guitarsBox.setBounds(150, 416, 190, 30);
+    ampBox.setBounds((int)(w * 0.46f) - 204, 104, 204, 24);
+    cabBox.setBounds((int)(w * 0.46f) - 204, 314, 204, 24);
+    namIn.setBounds(356, 406, 52, 44);
+    namInL.setBounds(344, 392, 76, 14);
+    namOut.setBounds(420, 406, 52, 44);
+    namOutL.setBounds(408, 392, 76, 14);
     toneBtn.setBounds((int)(w * 0.48f) + 264, 440, 220, 28);
-    namBtn.setBounds(252, 440, 190, 28);
-    aiBtn.setBounds((int)(w * 0.48f) + 12, 440, 240, 28);
+    namBtn.setBounds(0, 0, 0, 0);
+    aiBtn.setBounds((int)(w * 0.48f) + 12, 444, 240, 28);
     // botones biblioteca/Tone3000 en el panel de cabina
-    toneBtn.setBounds(24, 440, 220, 28);
-    pcBtn.setBounds((int)(w * 0.48f) + 264, 440, 220, 28);
+    toneBtn.setBounds(110, 444, 196, 28);
+    randomBtn.setBounds(314, 444, 196, 28);
+    randomLabel.setBounds(110, 466, 400, 12);
+    dynEqBtn.setBounds(getWidth() - 264, getHeight() - 88, 240, 30);
+    dynEqView.setBounds(getLocalBounds());
+    pcBtn.setBounds((int)(w * 0.48f) + 264, 444, 220, 28);
     library.setBounds(getLocalBounds());
 
     int fxX = (int)(w * 0.48f) + 12;
@@ -513,7 +622,7 @@ void JHHurtadoEditor::resized()
              {&hpHz,&hpL},{&lpHz,&lpL},
              {&gateHold,&gateHoldL},{&gateRelease,&gateReleaseL},
              {&noiseRed,&noiseRedL},{&blend,&blendL},{&denoise,&denoiseL},
-             {&boost,&boostL},{&master,&masterL}}, fxX, 330, fxW);
+             {&room,&roomL},{&boost,&boostL},{&master,&masterL}}, fxX, 344, fxW);
 
     tunerLabel.setBounds(24, getHeight() - 132, getWidth() - 48, 40);
     nullBox.setBounds(24, getHeight() - 88, 240, 30);

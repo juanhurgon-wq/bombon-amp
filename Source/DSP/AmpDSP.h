@@ -513,6 +513,109 @@ struct ChugComp {
     }
 };
 
+// ---------- EQ dinamico (propio, estilo Pro-Q sin marca ni codigo ajeno) --
+// 6 bandas: campana / shelf grave / shelf agudo / corte grave / corte agudo.
+// Cada banda puede reaccionar al nivel de su frecuencia: si supera el
+// umbral, la ganancia se mueve hacia el rango dinamico (negativo = doma
+// resonancias/fizz solo cuando aparecen; positivo = realza al tocar).
+struct DynEqBand { float freq=1000, gainDb=0, q=1.0f; int type=0;
+                   float threshDb=-24, rangeDb=0; };
+struct DynEq {
+    static constexpr int NB=6;
+    Biquad filt[2][NB], det[NB];
+    float env[NB]={}, curGain[NB]={}, sr=48000;
+    int counter=0;
+    void prepare(double s){ sr=(float)s; reset(); }
+    void reset(){ for(auto&ch:filt) for(auto&f:ch) f.reset();
+                  for(auto&f:det) f.reset();
+                  for(int i=0;i<NB;i++){ env[i]=0; curGain[i]=0; } }
+    // Devuelve la ganancia dinamica actual por banda (para la curva GUI)
+    void process(float& L, float& R, const DynEqBand* bands, float* gainOut){
+        float mono=0.5f*(L+R);
+        if((counter++ & 31)==0){
+            for(int i=0;i<NB;i++){
+                det[i].bandpass(sr, clampf(bands[i].freq,30,16000),
+                                clampf(bands[i].q,0.3f,8.0f));
+                float envDb=20.0f*std::log10(env[i]+1e-7f);
+                float over=clampf((envDb-bands[i].threshDb)/12.0f,0.0f,1.0f);
+                float target=bands[i].gainDb + bands[i].rangeDb*over;
+                curGain[i]+=0.35f*(target-curGain[i]); // suave, sin zipper
+                for(int ch=0;ch<2;ch++){
+                    float f=clampf(bands[i].freq,25,18000);
+                    float q=clampf(bands[i].q,0.3f,10.0f);
+                    switch(bands[i].type){
+                        case 1: filt[ch][i].lowshelf(sr,f,q,curGain[i]); break;
+                        case 2: filt[ch][i].highshelf(sr,f,q,curGain[i]); break;
+                        case 3: filt[ch][i].highpass(sr,f,q); break;
+                        case 4: filt[ch][i].lowpass(sr,f,q); break;
+                        default: filt[ch][i].peaking(sr,f,q,curGain[i]); break;
+                    }
+                }
+                if(gainOut) gainOut[i]=curGain[i]-bands[i].gainDb;
+            }
+        }
+        for(int i=0;i<NB;i++){
+            float d=std::abs(det[i].process(mono));
+            float a=d>env[i]?0.02f:0.0008f; // ataque ~1ms, release ~150ms
+            env[i]+=a*(d-env[i]);
+            L=filt[0][i].process(L);
+            R=filt[1][i].process(R);
+        }
+    }
+};
+
+// ---------- Suavizador de resonancias en la DI (propio, estilo Soothe) --
+// Va AL PRINCIPIO, sobre la DI limpia antes del amplificador: detecta
+// picos resonantes/dureza de la guitarra (300 Hz-9 kHz) comparando cada
+// banda con sus vecinas y los atenua solo cuando sobresalen. Asi la
+// distorsion no amplifica resonancias ni harshness de la DI.
+struct ResonanceSmoother {
+    static constexpr int NB=12;
+    Biquad det[NB], cut[2][NB];
+    float env[NB]={}, red[NB]={}, sr=48000;
+    int counter=0;
+    static float bandFreq(int i){ return 300.0f*std::pow(30.0f,(float)i/(NB-1)); } // 300..9000
+    void prepare(double s){ sr=(float)s; reset();
+        for(int i=0;i<NB;i++) det[i].bandpass(sr,bandFreq(i),2.2); }
+    void reset(){ for(auto&f:det) f.reset();
+                  for(auto&ch:cut) for(auto&f:ch) f.reset();
+                  for(int i=0;i<NB;i++){ env[i]=0; red[i]=0; } }
+    // amount 0..1 cantidad, depth 0..1 selectividad/profundidad,
+    // mix 0..1 mezcla (escala la reduccion), redOut dB de reduccion/banda
+    void process(float& L, float& R, float amount, float depth, float mix,
+                 float* redOut){
+        if(amount<=0.001f || mix<=0.001f){
+            if(redOut) for(int i=0;i<NB;i++) redOut[i]=0;
+            return;
+        }
+        float mono=0.5f*(L+R);
+        if((counter++ & 31)==0){
+            float q=1.2f+depth*5.0f;              // mas selectivo con depth
+            float maxCut=(3.0f+depth*7.0f)*amount*mix;
+            for(int i=0;i<NB;i++){
+                float lo=env[std::max(0,i-2)], hi=env[std::min(NB-1,i+2)];
+                float neigh=0.5f*(lo+hi)+1e-7f;
+                float excessDb=20.0f*std::log10((env[i]+1e-7f)/neigh);
+                // solo si sobresale de las vecinas y hay senal real
+                float levelDb=20.0f*std::log10(env[i]+1e-7f);
+                float target=0.0f;
+                if(levelDb>-55.0f && excessDb>1.5f)
+                    target=-std::min(maxCut,(excessDb-1.5f)*(0.5f+depth));
+                red[i]+=0.30f*(target-red[i]);
+                for(int ch=0;ch<2;ch++)
+                    cut[ch][i].peaking(sr,bandFreq(i),q,red[i]);
+                if(redOut) redOut[i]=red[i];
+            }
+        }
+        for(int i=0;i<NB;i++){
+            float d=std::abs(det[i].process(mono));
+            float a=d>env[i]?0.03f:0.0012f;
+            env[i]+=a*(d-env[i]);
+            if(red[i]<-0.05f){ L=cut[0][i].process(L); R=cut[1][i].process(R); }
+        }
+    }
+};
+
 // ---------- Parametros ----------
 struct Params {
     float inputGainDb=0, gateDb=-55, gateHoldMs=40, gateReleaseMs=60, drive=0.35f, neural=0.0f;
