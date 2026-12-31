@@ -37,7 +37,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     // IR de cabina (doble, mezcla proporcional)
-    void loadIRFile(int slot, const juce::File& file);
+    bool loadIRFile(int slot, const juce::File& file);
     juce::String irName[2] { "Cabina de fabrica A", "Cabina de fabrica B" };
     juce::String irPath[2];
     // Captura .nam real (NeuralAudio MIT): una instancia por voz para que

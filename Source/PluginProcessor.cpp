@@ -339,12 +339,12 @@ void JHHurtadoProcessor::loadFactoryIRs()
             "4x12 Greenback real (fabrica)");
 }
 
-void JHHurtadoProcessor::loadIRFile(int slot, const File& file)
+bool JHHurtadoProcessor::loadIRFile(int slot, const File& file)
 {
     AudioFormatManager fm;
     fm.registerBasicFormats();
     std::unique_ptr<AudioFormatReader> reader(fm.createReaderFor(file));
-    if (!reader) return;
+    if (!reader) return false;
     int len = (int) std::min<long long>(reader->lengthInSamples,
                                         (long long)(reader->sampleRate * 0.5));
     AudioBuffer<float> buf((int) reader->numChannels, len);
@@ -392,6 +392,7 @@ void JHHurtadoProcessor::loadIRFile(int slot, const File& file)
         irName[slot] = file.getFileName();
         irDirty = true;
     }
+    return peak > 0.0f;
 }
 
 void JHHurtadoProcessor::pushSpectrum(float x)

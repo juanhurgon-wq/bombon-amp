@@ -95,7 +95,7 @@ JHHurtadoEditor::Skin JHHurtadoEditor::skin() const
     }
 }
 JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
-    : AudioProcessorEditor(&p), proc(p), spectrum(p)
+    : AudioProcessorEditor(&p), proc(p), spectrum(p), library(p)
 {
     setLookAndFeel(&lnf);
     setSize(1120, 700);
@@ -229,10 +229,18 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
                     auto f = fc.getResult();
                     if (f.existsAsFile())
                     {
-                        proc.loadIRFile(slot, f);
-                        irLabel[slot].setText(proc.irName[slot], dontSendNotification);
-                        if (auto* param = proc.apvts.getParameter("cabMode"))
-                            param->setValueNotifyingHost(param->convertTo0to1(1.0f));
+                        if (proc.loadIRFile(slot, f))
+                        {
+                            irLabel[slot].setText(proc.irName[slot], dontSendNotification);
+                            if (auto* param = proc.apvts.getParameter("cabMode"))
+                                param->setValueNotifyingHost(param->convertTo0to1(1.0f));
+                            if (auto* param = proc.apvts.getParameter("irOn"))
+                                param->setValueNotifyingHost(1.0f);
+                            cabBox.setSelectedId(2, dontSendNotification);
+                        }
+                        else
+                            irLabel[slot].setText("IR no valido: " + f.getFileName(),
+                                                  dontSendNotification);
                     }
                 });
         };
@@ -252,9 +260,16 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
     };
     addAndMakeVisible(irOnBtn);
 
-    toneBtn.setButtonText("Tone3000: buscar IR/capturas");
-    toneBtn.onClick = [] { URL("https://www.tone3000.com").launchInDefaultBrowser(); };
+    toneBtn.setButtonText("Tone3000 dentro del plugin");
+    toneBtn.onClick = [this] { library.showTab(1); library.setVisible(true);
+                               library.toFront(false); };
     addAndMakeVisible(toneBtn);
+    pcBtn.setButtonText("Buscar IR/amplis en mi PC");
+    pcBtn.onClick = [this] { library.showTab(0); library.setVisible(true);
+                             library.toFront(false); };
+    addAndMakeVisible(pcBtn);
+    library.onClose = [this] { library.setVisible(false); };
+    addChildComponent(library);
     namBtn.setButtonText("Captura .nam...");
     namBtn.onClick = [this] {
         chooser = std::make_unique<FileChooser>("Elige captura .nam de Tone3000",
@@ -487,8 +502,10 @@ void JHHurtadoEditor::resized()
     toneBtn.setBounds((int)(w * 0.48f) + 264, 440, 220, 28);
     namBtn.setBounds(252, 440, 190, 28);
     aiBtn.setBounds((int)(w * 0.48f) + 12, 440, 240, 28);
-    // boton Tone3000 junto al de captura, en el panel de cabina
+    // botones biblioteca/Tone3000 en el panel de cabina
     toneBtn.setBounds(24, 440, 220, 28);
+    pcBtn.setBounds((int)(w * 0.48f) + 264, 440, 220, 28);
+    library.setBounds(getLocalBounds());
 
     int fxX = (int)(w * 0.48f) + 12;
     int fxW = (int)(w * 0.50f) - 24;
@@ -507,17 +524,22 @@ void JHHurtadoEditor::resized()
 
 bool JHHurtadoEditor::isInterestedInFileDrag(const StringArray& files)
 {
-    for (auto& f : files) if (f.endsWithIgnoreCase(".wav") || f.endsWithIgnoreCase(".nam")) return true;
+    for (auto& f : files) if (f.endsWithIgnoreCase(".wav") || f.endsWithIgnoreCase(".aif") || f.endsWithIgnoreCase(".flac") || f.endsWithIgnoreCase(".nam")) return true;
     return false;
 }
 void JHHurtadoEditor::filesDropped(const StringArray& files, int, int)
 {
     for (auto& fn : files) {
         File f(fn);
-        if (fn.endsWithIgnoreCase(".wav")) {
-            proc.loadIRFile(0, f); irLabel[0].setText(proc.irName[0], dontSendNotification);
-            if (auto* param = proc.apvts.getParameter("cabMode"))
-                param->setValueNotifyingHost(param->convertTo0to1(1.0f));
+        if (fn.endsWithIgnoreCase(".wav") || fn.endsWithIgnoreCase(".aif")
+            || fn.endsWithIgnoreCase(".flac")) {
+            if (proc.loadIRFile(0, f)) {
+                irLabel[0].setText(proc.irName[0], dontSendNotification);
+                if (auto* param = proc.apvts.getParameter("cabMode"))
+                    param->setValueNotifyingHost(param->convertTo0to1(1.0f));
+                if (auto* param = proc.apvts.getParameter("irOn"))
+                    param->setValueNotifyingHost(1.0f);
+            }
         }
         if (fn.endsWithIgnoreCase(".nam") && proc.loadNamFile(f)) {
             namBtn.setButtonText("NAM: " + f.getFileName());

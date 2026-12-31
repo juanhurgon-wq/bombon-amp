@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
+#include "LibraryBrowser.h"
 
 // Look propio: knobs metalicos sobre cabezal oscuro (sin assets de terceros)
 class JHLookAndFeel : public juce::LookAndFeel_V4
@@ -51,7 +52,8 @@ private:
     juce::Slider nullAdj; juce::Label nullAdjL, nullLabel;
     struct Skin { juce::Colour bg, panel, header, text, muted, accent; };
     Skin skin() const;
-    juce::TextButton irBtn[2], irOnBtn, toneBtn, namBtn, aiBtn;
+    juce::TextButton irBtn[2], irOnBtn, toneBtn, namBtn, aiBtn, pcBtn;
+    LibraryBrowser library;
     juce::Label irLabel[2], tunerLabel, titleLabel;
     SpectrumView spectrum;
     std::unique_ptr<juce::FileChooser> chooser;

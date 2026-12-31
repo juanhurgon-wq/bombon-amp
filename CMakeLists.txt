@@ -58,7 +58,8 @@ if(JH_ENABLE_CLAP)
 endif()
 target_sources(JHHurtado PRIVATE
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp)
+    Source/PluginEditor.cpp
+    Source/LibraryBrowser.cpp)
 
 # Amplificadores/cabinets reales de fabrica (capturas .nam GPL-3.0 e IR CC0;
 # creditos y licencias en assets/factory/CREDITOS-LICENCIAS.txt)
