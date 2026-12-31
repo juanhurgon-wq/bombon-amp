@@ -62,6 +62,11 @@ AudioProcessorValueTreeState::ParameterLayout JHHurtadoProcessor::createLayout()
     // Reductor de ruido de la DI (al final: sesiones viejas compatibles;
     // defecto musical 0,6: limpia el hiss de la guitarra antes del ampli)
     params.push_back(std::unique_ptr<RangedAudioParameter>(pf("denoise", "Limpiar DI (ruido y masa)", 0, 1, 0.6f)));
+    // Prueba Null / Fase (al final: sesiones viejas compatibles).
+    // 0 apagada, 1 medir, 2 escuchar solo la diferencia,
+    // 3 bypass seco alineado a la latencia declarada.
+    params.push_back(std::unique_ptr<RangedAudioParameter>(pfStep("nullMode", "Prueba Null", 0, 3, 0)));
+    params.push_back(std::unique_ptr<RangedAudioParameter>(pfStep("nullAdj", "Null ajuste muestras", -128, 128, 0)));
     return { params.begin(), params.end() };
 }
 
@@ -109,6 +114,13 @@ void JHHurtadoProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     monoBuf.assign((size_t) currentBlockSize, 0.0f);
     inLBuf.assign((size_t) currentBlockSize, 0.0f);
     inRBuf.assign((size_t) currentBlockSize, 0.0f);
+    dryLBuf.assign((size_t) currentBlockSize, 0.0f);
+    dryRBuf.assign((size_t) currentBlockSize, 0.0f);
+    nullRingL.assign(16384, 0.0f);
+    nullRingR.assign(16384, 0.0f);
+    nullRingPos = 0;
+    nullSxx = nullSxy = nullSyy = 0;
+    nullAutoGain = 1.0f;
     const float apFreq[4] = {0.0f, 2600.0f, 3400.0f, 0.0f}; // solo agudos: mono solido
     for (int v = 0; v < 4; v++)
     {
@@ -431,6 +443,8 @@ void JHHurtadoProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
     p.namInDb = get("namIn"); p.namOutDb = get("namOut");
     p.cabMode = (int) std::round(get("cabMode"));
     p.denoise = get("denoise");
+    const int nullMode = (int) std::round(get("nullMode"));
+    const int nullAdj = (int) std::round(get("nullAdj"));
     {
         ScopedLock lock(irLock);
         rebuildIRs(p.cabMode);
@@ -502,6 +516,7 @@ void JHHurtadoProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
             float inL = buffer.getSample(0, base + i);
             float inR = inCh > 1 ? buffer.getSample(1, base + i) : inL;
             inPeak = jmax(inPeak, std::abs(inL));
+            dryLBuf[(size_t) i] = inL; dryRBuf[(size_t) i] = inR; // seco crudo p/ Null
             tuner.push(inL);
             // Limpia el ruido de la DI antes de todo (voces, gate, blend):
             // el hiss que entra con la nota ya no lo amplifica el ampli.
@@ -562,6 +577,14 @@ void JHHurtadoProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
             ? (int) std::round(211.0 * currentSampleRate / 48000.0) // onset medido: captura 21 muestras antes que el propio
             : blendDelay;
         float fadeStep = 1.0f / (0.005f * (float) currentSampleRate); // 5 ms
+        // Prueba Null: seco retardado el onset medido del ampli propio
+        // (232 a 48 kHz) o de la captura (211), + ajuste fino del usuario.
+        // El bypass seco usa la latencia declarada (247) para que la
+        // compensacion del DAW lo alinee con la pista original.
+        const int nullDelay = jlimit(0, 8192,
+            (int) std::round((useNam ? 211.0 : 232.0) * currentSampleRate / 48000.0) + nullAdj);
+        const int nullBypassDelay = (int) std::round(247.0 * currentSampleRate / 48000.0);
+        double blkSxx = 0, blkSxy = 0, blkSyy = 0, blkSLL = 0, blkSRR = 0, blkSLR = 0;
         for (int i = 0; i < m; i++)
         {
             float key = keyBuf[(size_t) i];
@@ -604,10 +627,75 @@ void JHHurtadoProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&)
                 if (fadeGain == 0.0f) fadeTarget = 1.0f;
             }
             outL *= fadeGain; outR *= fadeGain;
+            // --- Prueba Null / Fase (no altera el sonido si esta apagada)
+            {
+                const int ringSize = (int) nullRingL.size();
+                nullRingL[(size_t) nullRingPos] = dryLBuf[(size_t) i];
+                nullRingR[(size_t) nullRingPos] = dryRBuf[(size_t) i];
+                auto ringRead = [&](const std::vector<float>& ring, int delay) {
+                    int rp = (nullRingPos - delay) % ringSize;
+                    if (rp < 0) rp += ringSize;
+                    return ring[(size_t) rp];
+                };
+                float dryL = ringRead(nullRingL, nullDelay);
+                float dryR = ringRead(nullRingR, nullDelay);
+                nullRingPos = (nullRingPos + 1) % ringSize;
+                if (nullMode > 0)
+                {
+                    // Estadisticas para el ajuste de nivel optimo
+                    // (minimos cuadrados): ganancia = Sxy/Sxx y residuo
+                    // minimo = Syy - Sxy^2/Sxx. Asi la resta no se
+                    // contamina por una simple diferencia de volumen.
+                    blkSxx += (double) dryL * dryL + (double) dryR * dryR;
+                    blkSxy += (double) dryL * outL + (double) dryR * outR;
+                    blkSyy += (double) outL * outL + (double) outR * outR;
+                    blkSLL += (double) outL * outL;
+                    blkSRR += (double) outR * outR;
+                    blkSLR += (double) outL * outR;
+                    if (nullMode == 2) // escuchar solo la diferencia
+                    {
+                        outL -= dryL * nullAutoGain;
+                        outR -= dryR * nullAutoGain;
+                    }
+                    else if (nullMode == 3) // bypass seco alineado
+                    {
+                        // Lee antes de avanzar el anillo en la siguiente
+                        // muestra: se recalcula con el retardo declarado.
+                        int rp = (nullRingPos - 1 - nullBypassDelay) % ringSize;
+                        if (rp < 0) rp += ringSize;
+                        outL = nullRingL[(size_t) rp];
+                        outR = nullRingR[(size_t) rp];
+                    }
+                }
+            }
             buffer.setSample(0, base + i, outL);
             if (buffer.getNumChannels() > 1) buffer.setSample(1, base + i, outR);
             outPeak = jmax(outPeak, std::abs(outL));
             pushSpectrum(outL);
+        }
+        if (nullMode > 0 && m > 0)
+        {
+            // Suavizado ~0,5 s: medidor estable, sin saltos por bloque.
+            const double alpha = jlimit(0.001, 1.0,
+                (double) m / (0.5 * currentSampleRate));
+            nullSxx += alpha * (blkSxx / m - nullSxx);
+            nullSxy += alpha * (blkSxy / m - nullSxy);
+            nullSyy += alpha * (blkSyy / m - nullSyy);
+            if (nullSxx > 1e-12)
+            {
+                double gain = jlimit(0.01, 10.0, nullSxy / nullSxx);
+                nullAutoGain = (float) gain;
+                double resid = jmax(0.0, nullSyy - nullSxy * nullSxy / nullSxx);
+                double residRms = std::sqrt(resid / 2.0);
+                double outRms = std::sqrt(nullSyy / 2.0);
+                nullResidDb.store((float) (20.0 * std::log10(residRms + 1e-9)));
+                nullRatioDb.store((float) (20.0 * std::log10(
+                    residRms / (outRms + 1e-9) + 1e-9)));
+                nullGainDb.store((float) (20.0 * std::log10(gain + 1e-9)));
+            }
+            double denom = std::sqrt(blkSLL * blkSRR);
+            if (denom > 1e-12)
+                nullCorr.store((float) jlimit(-1.0, 1.0, blkSLR / denom));
         }
     }
     inLevel.store(inPeak);

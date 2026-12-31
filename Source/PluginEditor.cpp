@@ -292,6 +292,21 @@ JHHurtadoEditor::JHHurtadoEditor(JHHurtadoProcessor& p)
         aiBtn.setButtonText("Analizador: ajustado");
     };
     addAndMakeVisible(aiBtn);
+    // Prueba Null / Fase: medir, escuchar la diferencia o bypass seco
+    nullBox.addItemList({"Null: apagada", "Null: medir diferencia",
+                         "Null: escuchar diferencia", "Null: bypass seco alineado"}, 1);
+    nullBox.setSelectedId(1, dontSendNotification);
+    nullBox.onChange = [this] {
+        if (auto* param = proc.apvts.getParameter("nullMode"))
+            param->setValueNotifyingHost(
+                param->convertTo0to1((float)(nullBox.getSelectedId() - 1)));
+    };
+    addAndMakeVisible(nullBox);
+    addKnob(nullAdj, nullAdjL, "Null ajuste", "nullAdj");
+    nullLabel.setFont(Font(FontOptions(14.0f, Font::bold)));
+    nullLabel.setJustificationType(Justification::centredLeft);
+    nullLabel.setText("Null: apagada", dontSendNotification);
+    addAndMakeVisible(nullLabel);
     tunerLabel.setFont(Font(FontOptions(16.0f, Font::bold)));
     tunerLabel.setJustificationType(Justification::centred);
     addAndMakeVisible(tunerLabel);
@@ -353,6 +368,21 @@ void JHHurtadoEditor::timerCallback()
     }
     if (proc.namLoaded.load() && !namBtn.getButtonText().startsWith("NAM: "))
         namBtn.setButtonText("NAM: " + proc.namName);
+    if (auto* par = proc.apvts.getRawParameterValue("nullMode"))
+    {
+        int mode = (int) std::round(par->load());
+        if (nullBox.getSelectedId() != mode + 1)
+            nullBox.setSelectedId(mode + 1, dontSendNotification);
+        if (mode == 0)
+            nullLabel.setText("Null: apagada (el sonido no se toca)",
+                              dontSendNotification);
+        else
+            nullLabel.setText("Residuo " + String(proc.nullResidDb.load(), 1)
+                + " dB | diferencia " + String(proc.nullRatioDb.load(), 1)
+                + " dB | ajuste nivel " + String(proc.nullGainDb.load(), 1)
+                + " dB | correlacion L/R " + String(proc.nullCorr.load(), 2),
+                dontSendNotification);
+    }
     float hz = proc.tunerHz.load();
     if (hz > 50 && hz < 1200)
     {
@@ -403,7 +433,7 @@ void JHHurtadoEditor::paint(Graphics& g)
     panel({w * 0.48f, 76, w * 0.50f, 210}, "FRECUENCIAS (EQ + ESPECTRO)");
     panel({12, 296, w * 0.46f, 150}, "CABINA - DOBLE IR PROPORCIONAL");
     panel({w * 0.48f, 296, w * 0.50f, 150}, "EFECTOS Y SALIDA");
-    panel({12, 456, w - 24, h - 468}, "AFINADOR");
+    panel({12, 456, w - 24, h - 468}, "AFINADOR + PRUEBA NULL / FASE");
 }
 
 void JHHurtadoEditor::resized()
@@ -468,7 +498,11 @@ void JHHurtadoEditor::resized()
              {&noiseRed,&noiseRedL},{&blend,&blendL},{&denoise,&denoiseL},
              {&boost,&boostL},{&master,&masterL}}, fxX, 330, fxW);
 
-    tunerLabel.setBounds(24, getHeight() - 92, getWidth() - 48, 40);
+    tunerLabel.setBounds(24, getHeight() - 132, getWidth() - 48, 40);
+    nullBox.setBounds(24, getHeight() - 88, 240, 30);
+    nullAdj.setBounds(272, getHeight() - 96, 64, 44);
+    nullAdjL.setBounds(264, getHeight() - 54, 80, 16);
+    nullLabel.setBounds(356, getHeight() - 88, getWidth() - 380, 30);
 }
 
 bool JHHurtadoEditor::isInterestedInFileDrag(const StringArray& files)

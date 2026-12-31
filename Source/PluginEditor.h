@@ -47,7 +47,8 @@ private:
                 palmL, pedalL, gateHoldL, gateReleaseL, noiseRedL, blendL, namInL, namOutL, denoiseL;
     std::vector<std::unique_ptr<Attachment>> attachments;
     juce::Slider eqSliders[7];
-    juce::ComboBox presetBox, channelBox, skinBox, distBox, guitarsBox, ampBox, cabBox;
+    juce::ComboBox presetBox, channelBox, skinBox, distBox, guitarsBox, ampBox, cabBox, nullBox;
+    juce::Slider nullAdj; juce::Label nullAdjL, nullLabel;
     struct Skin { juce::Colour bg, panel, header, text, muted, accent; };
     Skin skin() const;
     juce::TextButton irBtn[2], irOnBtn, toneBtn, namBtn, aiBtn;

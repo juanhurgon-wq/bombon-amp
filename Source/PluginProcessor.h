@@ -60,6 +60,11 @@ public:
     std::atomic<float> spectrum[fftSize / 2];
     int skinIndex = 0; // 0 Grafito, 1 Claro, 2 Acero, 3 Burdeos
     std::atomic<float> tunerHz { 0.0f }, inLevel { 0.0f }, outLevel { 0.0f };
+    // Prueba Null / Fase: residuo (procesado - seco alineado en latencia
+    // y nivel), relacion residuo/procesado, ganancia de ajuste y
+    // correlacion L/R de la salida. Los lee la GUI.
+    std::atomic<float> nullResidDb { -120.0f }, nullRatioDb { -120.0f },
+                       nullGainDb { 0.0f }, nullCorr { 1.0f };
 
     struct Preset { const char* name; std::map<juce::String, float> values; };
     static const std::vector<Preset>& factoryPresets();
@@ -96,6 +101,12 @@ private:
     juce::CriticalSection namLock;
     // Buffers por voz para procesar la captura por bloque (no muestra a muestra)
     std::vector<float> voiceIn[4], voiceAmp[4], keyBuf, monoBuf, inLBuf, inRBuf;
+    // Prueba Null: anillo con la entrada seca cruda (antes de Limpiar DI)
+    // para restarla alineada en latencia de la salida procesada.
+    std::vector<float> dryLBuf, dryRBuf, nullRingL, nullRingR;
+    int nullRingPos = 0;
+    double nullSxx = 0, nullSxy = 0, nullSyy = 0; // estadisticas suavizadas
+    float nullAutoGain = 1.0f;
     float fadeGain = 1.0f, fadeTarget = 1.0f; // rampa anti-click al cambiar ampli/captura
     int lastAmpMode = 0;
     void requestFadeDip();
